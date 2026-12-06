@@ -3,4 +3,5 @@
 module.exports = {
   ...require('./managerValidation'),
   ...require('./managerMappers'),
+  ...require('./managerCsv'),
 };

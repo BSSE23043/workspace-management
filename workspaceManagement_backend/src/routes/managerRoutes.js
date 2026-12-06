@@ -34,6 +34,7 @@ router.post(
 );
 
 // Team attendance
+router.get('/attendance/export', asyncHandler(controller.exportTeamAttendance));
 router.get('/attendance', asyncHandler(controller.listTeamAttendance));
 
 module.exports = router;

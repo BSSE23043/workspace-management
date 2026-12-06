@@ -64,10 +64,6 @@ function mapAttendanceLog(row) {
     distanceMeters:
       row.distance_meters != null ? Number(row.distance_meters) : null,
     status: 'PRESENT',
-    statusCategory: 'PRESENT & VERIFIED',
-    terminal: 'Terminal 04-A',
-    bssid: 'AcmeCorp-Internal',
-    isGeofenceVerified: true,
   };
 }
 

@@ -8,6 +8,7 @@ const {
   cleanEmail,
   cleanText,
   isValidDate,
+  teamAttendanceToCsv,
 } = require('../utils/managerHelpers');
 
 // ---------------------------------------------------------------------------
@@ -176,6 +177,32 @@ async function listTeamAttendance(req, res) {
   res.json({ data });
 }
 
+async function exportTeamAttendance(req, res) {
+  const managerEmail = cleanEmail(req.query.managerEmail);
+  if (!managerEmail) {
+    throw new HttpError(400, 'managerEmail query parameter is required');
+  }
+
+  await requireManager(managerEmail);
+
+  let date = req.query.date;
+  if (!date) {
+    date = await managerService.getToday();
+  } else if (!isValidDate(date)) {
+    throw new HttpError(400, 'date must be a valid date (YYYY-MM-DD)');
+  }
+
+  const rows = await managerService.listTeamAttendanceReport(
+    managerEmail,
+    date
+  );
+  const csv = teamAttendanceToCsv(rows);
+  res
+    .type('text/csv')
+    .set('Content-Disposition', `attachment; filename="team-attendance-${date}.csv"`)
+    .send(csv);
+}
+
 module.exports = {
   listRequirements,
   createRequirement,
@@ -186,4 +213,5 @@ module.exports = {
   removeMilestone,
   publishBroadcast,
   listTeamAttendance,
+  exportTeamAttendance,
 };
