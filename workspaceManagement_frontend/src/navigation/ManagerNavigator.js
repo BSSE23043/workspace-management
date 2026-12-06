@@ -36,7 +36,7 @@ const ManagerTabs = () => {
         tabBarIcon: ({ color, size }) => {
           let iconName = 'grid';
           if (route.name === 'Dashboard') iconName = 'grid';
-          else if (route.name === 'Team & Leave') iconName = 'people';
+          else if (route.name === 'Team Attendance') iconName = 'people';
           else if (route.name === 'Tasks') iconName = 'briefcase';
           else if (route.name === 'Requirements') iconName = 'flag';
           return <Icon name={iconName} size={size || 20} color={color} />;
@@ -44,7 +44,7 @@ const ManagerTabs = () => {
       })}
     >
       <Tab.Screen name="Dashboard" component={ManagerDashboardScreen} />
-      <Tab.Screen name="Team & Leave" component={TeamAttendanceScreen} />
+      <Tab.Screen name="Team Attendance" component={TeamAttendanceScreen} />
       <Tab.Screen name="Tasks" component={TaskManagementScreen} />
       <Tab.Screen name="Requirements" component={RequirementCoordinationScreen} />
     </Tab.Navigator>

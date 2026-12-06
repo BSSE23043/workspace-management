@@ -5,12 +5,15 @@ import {
   StyleSheet,
   SectionList,
   Alert,
+  Share,
 } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/useTheme';
 import { fetchCompanyUsersApi } from '../../services/api';
-import { fetchTeamLeaves } from '../../services/leaveApi';
-import { fetchTeamAttendance } from '../../services/attendanceApi';
+import {
+  fetchTeamAttendance,
+  fetchTeamAttendanceCsv,
+} from '../../services/attendanceApi';
 import HeaderBar from '../../components/common/HeaderBar';
 import Icon from '../../components/common/Icon';
 import CardButton from '../../components/common/CardButton';
@@ -36,12 +39,12 @@ export const TeamAttendanceScreen = ({ navigation }) => {
   const [activeFilter, setActiveFilter] = useState('ALL');
   const [calendarVisible, setCalendarVisible] = useState(false);
 
-  // Users, team leaves and the selected day's punches all live in MySQL.
+  // The team roster and selected day's punches come from the backend.
   // The effect re-runs when the manager steps to another date.
   const [users, setUsers] = useState([]);
-  const [leaves, setLeaves] = useState([]);
   const [logs, setLogs] = useState([]);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
+  const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -50,7 +53,6 @@ export const TeamAttendanceScreen = ({ navigation }) => {
       const managerEmail = currentUser?.email;
       const results = await Promise.allSettled([
         fetchCompanyUsersApi(currentUser?.companyId),
-        managerEmail ? fetchTeamLeaves(managerEmail) : Promise.resolve([]),
         managerEmail
           ? fetchTeamAttendance(managerEmail, selectedDate)
           : Promise.resolve([]),
@@ -58,10 +60,17 @@ export const TeamAttendanceScreen = ({ navigation }) => {
 
       if (cancelled) return;
 
-      const [usersResult, leavesResult, logsResult] = results;
+      const [usersResult, logsResult] = results;
       setUsers(usersResult.status === 'fulfilled' ? usersResult.value : []);
-      setLeaves(leavesResult.status === 'fulfilled' ? leavesResult.value : []);
       setLogs(logsResult.status === 'fulfilled' ? logsResult.value : []);
+      const failedParts = [];
+      if (usersResult.status === 'rejected') failedParts.push('team roster');
+      if (logsResult.status === 'rejected') failedParts.push('attendance');
+      setLoadError(
+        failedParts.length > 0
+          ? `Could not load ${failedParts.join(' and ')} from the database.`
+          : ''
+      );
       setIsDataLoaded(true);
     };
 
@@ -79,16 +88,15 @@ export const TeamAttendanceScreen = ({ navigation }) => {
     [users, currentUser?.id]
   );
 
-  // Daily buckets: present, approved leave, otherwise absent.
+  // Show team members with a recorded punch separately from those without one.
   const groups = useMemo(
     () =>
       buildTeamAttendanceGroups({
         team: myTeam,
         logs,
-        leaves,
         date: selectedDate,
       }),
-    [myTeam, logs, leaves, selectedDate]
+    [myTeam, logs, selectedDate]
   );
 
   const filterPills = useMemo(
@@ -101,12 +109,19 @@ export const TeamAttendanceScreen = ({ navigation }) => {
     [groups, activeFilter]
   );
 
-  const handleExportReport = () => {
-    Alert.alert(
-      'Export Daily Team Attendance Report',
-      `Attendance summary CSV/PDF for ${selectedDate} has been compiled for ${myTeam.length} team member(s).`,
-      [{ text: 'OK' }]
-    );
+  const handleExportReport = async () => {
+    try {
+      const csv = await fetchTeamAttendanceCsv(currentUser?.email, selectedDate);
+      await Share.share({
+        title: `Team attendance ${selectedDate}.csv`,
+        message: csv,
+      });
+    } catch (error) {
+      Alert.alert(
+        'Attendance Export Error',
+        error.message || 'The attendance CSV could not be generated.'
+      );
+    }
   };
 
   const formattedDisplayDate = useMemo(
@@ -118,17 +133,12 @@ export const TeamAttendanceScreen = ({ navigation }) => {
     const pillStyle =
       item.status === 'PRESENT'
         ? styles.pillGreen
-        : item.status === 'ABSENT'
-        ? styles.pillRed
-        : styles.pillBlue;
+        : styles.pillRed;
     const textStyle =
       item.status === 'PRESENT'
         ? styles.textGreen
-        : item.status === 'ABSENT'
-        ? styles.textRed
-        : styles.textBlue;
-    const label =
-      item.status === 'PRESENT' ? 'PRESENT' : item.status === 'ABSENT' ? 'ABSENT' : 'ON LEAVE';
+        : styles.textRed;
+    const label = item.status === 'PRESENT' ? 'PRESENT' : 'ABSENT';
 
     return (
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}>
@@ -254,10 +264,19 @@ export const TeamAttendanceScreen = ({ navigation }) => {
         )}
         stickySectionHeadersEnabled
         contentContainerStyle={styles.listContent}
+        ListHeaderComponent={
+          loadError ? (
+            <View style={styles.loadErrorBox}>
+              <Text style={styles.loadErrorText}>{loadError}</Text>
+            </View>
+          ) : null
+        }
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
             <Text style={[styles.emptyText, { color: palette.textSecondary }]}>
-              {myTeam.length === 0
+              {loadError
+                ? 'Attendance could not be loaded. Try again when the backend is available.'
+                : myTeam.length === 0
                 ? 'No team members are assigned to you yet.'
                 : 'No attendance records for this date.'}
             </Text>
@@ -274,7 +293,7 @@ export const TeamAttendanceScreen = ({ navigation }) => {
         >
           <Icon name="document-text" size={16} color="#FFFFFF" />
           <Text style={styles.exportBtnText}>
-            Export Daily Team Attendance Report (PDF/CSV)
+            Share Daily Team Attendance CSV
           </Text>
         </CardButton>
       </View>
@@ -343,6 +362,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 80,
   },
+  loadErrorBox: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FCA5A5',
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 10,
+    marginTop: 8,
+    marginBottom: 10,
+  },
+  loadErrorText: {
+    color: '#B91C1C',
+    fontSize: 12,
+    fontWeight: '600',
+  },
   sectionHeader: {
     paddingVertical: 8,
   },
@@ -384,14 +417,12 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   pillGreen: { backgroundColor: '#DCFCE7' },
-  pillBlue: { backgroundColor: '#DBEAFE' },
   pillRed: { backgroundColor: '#FEE2E2' },
   statusText: {
     fontSize: 10,
     fontWeight: '800',
   },
   textGreen: { color: '#16A34A' },
-  textBlue: { color: '#1D4ED8' },
   textRed: { color: '#DC2626' },
   cardBottom: {
     flexDirection: 'row',

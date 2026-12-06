@@ -3,7 +3,7 @@
 
 const express = require('express');
 const asyncHandler = require('../utils/asyncHandler');
-const controller = require('./managerController');
+const controller = require('../controllers/managerController');
 
 const router = express.Router();
 
@@ -33,10 +33,8 @@ router.post(
   asyncHandler(controller.publishBroadcast)
 );
 
-// Team leave requests (read-only for team attendance status)
-router.get('/leaves', asyncHandler(controller.listTeamLeaves));
-
 // Team attendance
+router.get('/attendance/export', asyncHandler(controller.exportTeamAttendance));
 router.get('/attendance', asyncHandler(controller.listTeamAttendance));
 
 module.exports = router;

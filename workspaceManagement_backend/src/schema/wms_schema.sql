@@ -95,20 +95,12 @@ CREATE TABLE leave_requests (
     end_date DATE NOT NULL,
     reason TEXT NULL,
     status ENUM('PENDING', 'APPROVED', 'REJECTED') NOT NULL DEFAULT 'PENDING',
-    manager_review_comment TEXT NULL COMMENT 'Comment written by the approving manager',
-    reviewed_by_email VARCHAR(190) NULL COMMENT 'Manager who approved/rejected',
-    reviewed_at DATETIME NULL,
     PRIMARY KEY (id),
     INDEX idx_leave_requests_user (user_email),
-    INDEX idx_leave_requests_reviewer (reviewed_by_email),
     CONSTRAINT chk_leave_dates CHECK (end_date >= start_date),
     CONSTRAINT fk_leave_requests_user
         FOREIGN KEY (user_email) REFERENCES users (email)
         ON DELETE CASCADE
-        ON UPDATE CASCADE,
-    CONSTRAINT fk_leave_requests_reviewer
-        FOREIGN KEY (reviewed_by_email) REFERENCES users (email)
-        ON DELETE SET NULL
         ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

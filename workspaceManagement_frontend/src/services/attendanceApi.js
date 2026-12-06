@@ -1,4 +1,4 @@
-import request from './apiClient';
+import request, { API_BASE_URL } from './apiClient';
 
 export const fetchMyAttendance = async (userEmail) => {
   const payload = await request(
@@ -37,4 +37,27 @@ export const fetchTeamAttendance = async (managerEmail, date) => {
   }`;
   const payload = await request(`/manager/attendance?${query}`);
   return payload && Array.isArray(payload.data) ? payload.data : [];
+};
+
+export const fetchTeamAttendanceCsv = async (managerEmail, date) => {
+  const query = `managerEmail=${encodeURIComponent(managerEmail)}${
+    date ? `&date=${encodeURIComponent(date)}` : ''
+  }`;
+  const response = await fetch(
+    `${API_BASE_URL}/manager/attendance/export?${query}`
+  );
+  const csv = await response.text();
+
+  if (!response.ok) {
+    let message = `Request failed (${response.status})`;
+    try {
+      const payload = JSON.parse(csv);
+      message = payload.error || payload.message || message;
+    } catch (error) {
+      // Keep the HTTP status message when the server response is not JSON.
+    }
+    throw new Error(message);
+  }
+
+  return csv;
 };

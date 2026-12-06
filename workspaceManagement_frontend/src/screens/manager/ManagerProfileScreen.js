@@ -16,6 +16,7 @@ import Icon from '../../components/common/Icon';
 import CardButton from '../../components/common/CardButton';
 import { getAvatarSource } from '../../assets/images';
 import { pickProfilePictureFromGallery } from '../../utils/imagePicker';
+import { fetchAttendanceStatus } from '../../services/attendanceApi';
 import { loadManagerPreferences, saveManagerPreference } from './helpers';
 
 export const ManagerProfileScreen = ({ navigation }) => {
@@ -25,6 +26,8 @@ export const ManagerProfileScreen = ({ navigation }) => {
 
   // Device-only UI preference: persisted in AsyncStorage, never sent to MySQL.
   const [soundOnTasks, setSoundOnTasks] = useState(true);
+  const [workHoursTimezone, setWorkHoursTimezone] = useState('Loading...');
+  const [scheduleError, setScheduleError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -35,6 +38,29 @@ export const ManagerProfileScreen = ({ navigation }) => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetchAttendanceStatus(currentUser?.email)
+      .then((status) => {
+        if (!active) return;
+        const hours = status?.schedule
+          ? `${status.schedule.startTime} - ${status.schedule.endTime}`
+          : 'Schedule not configured';
+        const timezone = status?.company?.timezone;
+        setWorkHoursTimezone(timezone ? `${hours} (${timezone})` : hours);
+        setScheduleError('');
+      })
+      .catch((error) => {
+        if (!active) return;
+        setWorkHoursTimezone('Unavailable');
+        setScheduleError(error.message || 'Could not load the company schedule.');
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.email]);
 
   const handleSoundOnTasksChange = (value) => {
     setSoundOnTasks(value);
@@ -122,9 +148,12 @@ export const ManagerProfileScreen = ({ navigation }) => {
 
           <AppInput
             label="Work Hours & Timezone"
-            value={currentUser?.workHours || '—'}
+            value={workHoursTimezone}
             editable={false}
           />
+          {scheduleError ? (
+            <Text style={styles.scheduleErrorText}>{scheduleError}</Text>
+          ) : null}
 
           <AppInput
             label="Slack Handle"
@@ -263,6 +292,12 @@ const styles = StyleSheet.create({
   cardSubtitle: {
     fontSize: 11,
     marginBottom: 12,
+  },
+  scheduleErrorText: {
+    color: '#B91C1C',
+    fontSize: 11,
+    marginTop: -8,
+    marginBottom: 10,
   },
   prefRow: {
     flexDirection: 'row',
