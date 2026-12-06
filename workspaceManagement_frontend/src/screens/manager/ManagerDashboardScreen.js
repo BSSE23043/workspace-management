@@ -198,10 +198,6 @@ export const ManagerDashboardScreen = ({ navigation }) => {
             <Icon name="chevron-forward" size={16} color="#94A3B8" />
           </CardButton>
 
-          {/* "Leave Review & Approvals" row removed from the dashboard —
-              the Team & Leave screen itself is still reachable from the
-              Team Attendance row and the manager drawer. */}
-
           <CardButton
             style={[styles.controlRow, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}
             onPress={() => navigation.navigate('Tasks')}

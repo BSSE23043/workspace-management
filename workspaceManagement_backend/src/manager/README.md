@@ -40,8 +40,6 @@ managerRoutes.js  ->  managerController.js  ->  managerService.js  ->  MySQL
 ### Team leaves
 
 - `GET /api/manager/leaves?managerEmail=...`
-- `PATCH /api/manager/leaves/:id/approve`
-- `PATCH /api/manager/leaves/:id/reject`
 
 ### Team attendance
 

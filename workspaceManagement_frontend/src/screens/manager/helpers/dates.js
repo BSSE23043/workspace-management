@@ -17,14 +17,22 @@ const MONTHS = [
   'Dec',
 ];
 
-export const todayStr = () => new Date().toISOString().slice(0, 10);
+const pad2 = (value) => String(value).padStart(2, '0');
 
-const parseDateOnly = (dateStr) => new Date(`${dateStr}T00:00:00`);
+export const todayStr = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+};
+
+const parseUtcDateOnly = (dateStr) => {
+  const [year, month, day] = String(dateStr).split('-').map(Number);
+  return Date.UTC(year, month - 1, day);
+};
 
 export const addDays = (dateStr, days) => {
-  const date = parseDateOnly(dateStr);
-  date.setDate(date.getDate() + days);
-  return date.toISOString().slice(0, 10);
+  const date = new Date(parseUtcDateOnly(dateStr));
+  date.setUTCDate(date.getUTCDate() + days);
+  return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`;
 };
 
 // Alias with a name that reads better in the attendance day-stepper.
@@ -32,7 +40,7 @@ export const shiftDate = (dateStr, delta) => addDays(dateStr, delta);
 
 export const diffInDays = (fromDate, toDate) => {
   if (!fromDate || !toDate) return 0;
-  const diff = parseDateOnly(toDate).getTime() - parseDateOnly(fromDate).getTime();
+  const diff = parseUtcDateOnly(toDate) - parseUtcDateOnly(fromDate);
   if (Number.isNaN(diff)) return 0;
   return Math.round(diff / MS_PER_DAY);
 };

@@ -15,12 +15,6 @@ export const REQUIREMENT_LIFECYCLE_STATES = [
   'COMPLETED',
 ];
 
-export const LEAVE_STATUS_TABS = [
-  { id: 'PENDING', label: 'Pending Review' },
-  { id: 'APPROVED', label: 'Approved' },
-  { id: 'REJECTED', label: 'Rejected' },
-];
-
 export const PRESENT_STATUSES = ['PRESENT', 'CORRECTED_PRESENT'];
 
 export const ATTENDANCE_STATUS = {

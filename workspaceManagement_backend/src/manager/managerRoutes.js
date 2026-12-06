@@ -33,10 +33,8 @@ router.post(
   asyncHandler(controller.publishBroadcast)
 );
 
-// Team leave requests
+// Team leave requests (read-only for team attendance status)
 router.get('/leaves', asyncHandler(controller.listTeamLeaves));
-router.patch('/leaves/:id/approve', asyncHandler(controller.approveLeave));
-router.patch('/leaves/:id/reject', asyncHandler(controller.rejectLeave));
 
 // Team attendance
 router.get('/attendance', asyncHandler(controller.listTeamAttendance));

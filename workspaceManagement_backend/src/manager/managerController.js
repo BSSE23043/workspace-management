@@ -168,44 +168,6 @@ async function listTeamLeaves(req, res) {
   res.json({ data });
 }
 
-async function decideLeave(req, res, status) {
-  const { id } = req.params;
-  const managerEmail = cleanEmail(req.body?.managerEmail);
-  const comment = cleanText(req.body?.comment);
-
-  if (!managerEmail) {
-    throw new HttpError(400, 'managerEmail is required');
-  }
-  if (!comment) {
-    throw new HttpError(400, 'A review comment is required');
-  }
-
-  await requireManager(managerEmail);
-
-  const leave = await managerService.findTeamLeave(id, managerEmail);
-  if (!leave) {
-    throw new HttpError(
-      404,
-      'Leave request not found for a member of this manager team'
-    );
-  }
-  if (leave.status !== 'PENDING') {
-    throw new HttpError(409, `This leave request is already ${leave.status}`);
-  }
-
-  const data = await managerService.decideLeave({
-    leaveId: id,
-    managerEmail,
-    status,
-    comment,
-  });
-
-  res.json({ data });
-}
-
-const approveLeave = (req, res) => decideLeave(req, res, 'APPROVED');
-const rejectLeave = (req, res) => decideLeave(req, res, 'REJECTED');
-
 // ---------------------------------------------------------------------------
 // Team attendance
 // ---------------------------------------------------------------------------
@@ -239,7 +201,5 @@ module.exports = {
   removeMilestone,
   publishBroadcast,
   listTeamLeaves,
-  approveLeave,
-  rejectLeave,
   listTeamAttendance,
 };

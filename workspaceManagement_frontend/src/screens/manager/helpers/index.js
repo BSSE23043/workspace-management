@@ -7,7 +7,6 @@ export * from './deadlines';
 export * from './team';
 export * from './tasks';
 export * from './attendance';
-export * from './leaves';
 export * from './requirements';
 export * from './dashboard';
 export * from './preferences';

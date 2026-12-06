@@ -29,6 +29,3 @@ export const filterTasksForTeam = (tasks, teamIds) => {
         task.assignedToIds.some((id) => ids.has(id)))
   );
 };
-
-export const countByStatus = (items, status) =>
-  (items || []).filter((item) => item.status === status).length;

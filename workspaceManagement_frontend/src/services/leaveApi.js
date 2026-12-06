@@ -29,7 +29,7 @@ export const submitLeaveRequest = async ({
 };
 
 // ---------------------------------------------------------------------------
-// Manager review
+// Manager attendance support (approved team leaves)
 // ---------------------------------------------------------------------------
 
 export const fetchTeamLeaves = async (managerEmail) => {
@@ -38,20 +38,3 @@ export const fetchTeamLeaves = async (managerEmail) => {
   );
   return readList(payload);
 };
-
-const decideTeamLeave = async ({ leaveId, managerEmail, comment, action }) => {
-  const payload = await request(
-    `${MANAGER_LEAVES}/${encodeURIComponent(leaveId)}/${action}`,
-    {
-      method: 'PATCH',
-      body: { managerEmail, comment },
-    }
-  );
-  return payload ? payload.data : null;
-};
-
-export const approveTeamLeave = ({ leaveId, managerEmail, comment }) =>
-  decideTeamLeave({ leaveId, managerEmail, comment, action: 'approve' });
-
-export const rejectTeamLeave = ({ leaveId, managerEmail, comment }) =>
-  decideTeamLeave({ leaveId, managerEmail, comment, action: 'reject' });

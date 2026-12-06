@@ -285,42 +285,6 @@ async function listTeamLeaves(managerEmail) {
   return rows.map((row) => toLeave(row, countOverlaps(row, rows)));
 }
 
-async function findTeamLeave(leaveId, managerEmail) {
-  const [rows] = await pool.execute(
-    `SELECT l.id,
-            l.user_email,
-            u.name AS user_name,
-            l.start_date,
-            l.end_date,
-            l.reason,
-            l.status,
-            l.manager_review_comment,
-            l.reviewed_by_email,
-            l.reviewed_at
-       FROM leave_requests l
-       JOIN users u ON u.email = l.user_email
-      WHERE l.id = ? AND u.manager_email = ?
-      LIMIT 1`,
-    [leaveId, managerEmail]
-  );
-
-  return rows[0] ? toLeave(rows[0], 0) : null;
-}
-
-async function decideLeave({ leaveId, managerEmail, status, comment }) {
-  await pool.execute(
-    `UPDATE leave_requests
-        SET status = ?,
-            manager_review_comment = ?,
-            reviewed_by_email = ?,
-            reviewed_at = NOW()
-      WHERE id = ?`,
-    [status, comment, managerEmail, leaveId]
-  );
-
-  return findTeamLeave(leaveId, managerEmail);
-}
-
 // ---------------------------------------------------------------------------
 // Team attendance
 // ---------------------------------------------------------------------------
@@ -383,8 +347,6 @@ module.exports = {
   removeMilestone,
   publishBroadcast,
   listTeamLeaves,
-  findTeamLeave,
-  decideLeave,
   listTeamAttendance,
   getToday,
 };
