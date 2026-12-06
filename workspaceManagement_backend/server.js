@@ -20,7 +20,7 @@ const start = async () => {
     process.exit(1);
   }
 
-  app.listen(PORT, () => {
+  app.listen(PORT, '0.0.0.0', () => {
     console.log(`[server] API listening on http://localhost:${PORT}`);
     console.log(`[api] Android emulator base URL: http://10.0.2.2:${PORT}/api`);
   });

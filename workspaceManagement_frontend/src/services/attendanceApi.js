@@ -1,4 +1,4 @@
-import { API_BASE_URL } from './apiClient';
+import request, { API_BASE_URL } from './apiClient';
 
 export const fetchMyAttendance = async (userEmail) => {
   const response = await fetch(
@@ -104,6 +104,8 @@ export const fetchSalaryConfig = async (userEmail) => {
   const payload = await response.json();
   if (!response.ok) throw new Error((payload && payload.error) || 'Request failed');
   return payload ? payload.data : { companyWide: {}, overrides: {} };
+};
+
 // Manager view: only the direct reports of `managerEmail` for one day.
 export const fetchTeamAttendance = async (managerEmail, date) => {
   const query = `managerEmail=${encodeURIComponent(managerEmail)}${
