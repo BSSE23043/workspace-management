@@ -78,13 +78,81 @@ const buildMapHtml = ({
         box-shadow: 0 1px 5px rgba(15, 23, 42, 0.55);
         box-sizing: border-box;
       }
-      .company-dot { background: #2563EB; }
-      .user-dot { background: ${isUserInside ? '#16A34A' : '#DC2626'}; }
+      .company-dot { background: #2563EB; width: 24px; height: 24px; }
+      .user-dot { background: ${isUserInside ? '#16A34A' : '#DC2626'}; width: 14px; height: 14px; border-width: 2px; }
+      .map-tooltip {
+        background: rgba(255, 255, 255, 0.95);
+        border: 0;
+        border-radius: 5px;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.3);
+        color: #0F172A;
+        font-size: 10px;
+        font-weight: 700;
+        padding: 2px 6px;
+      }
+      .map-tooltip::before { display: none; }
+      .map-legend {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(255, 255, 255, 0.94);
+        border-radius: 7px;
+        box-shadow: 0 1px 5px rgba(15, 23, 42, 0.28);
+        color: #0F172A;
+        font-size: 10px;
+        font-weight: 600;
+        padding: 5px 8px;
+        pointer-events: none;
+      }
+      .legend-ring {
+        width: 12px;
+        height: 12px;
+        border: 2px solid #2563EB;
+        border-radius: 50%;
+        background: rgba(37, 99, 235, 0.16);
+        box-sizing: border-box;
+      }
+      .map-controls {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        z-index: 1000;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .map-btn {
+        min-width: 72px;
+        background: rgba(255, 255, 255, 0.96);
+        border: 1px solid rgba(15, 23, 42, 0.16);
+        border-radius: 7px;
+        box-shadow: 0 1px 5px rgba(15, 23, 42, 0.28);
+        color: #0F172A;
+        font-family: sans-serif;
+        font-size: 10px;
+        font-weight: 700;
+        padding: 7px 8px;
+        text-align: center;
+      }
+      .map-btn:disabled { opacity: 0.45; }
+      .map-btn:active { background: #E2E8F0; }
       .leaflet-control-attribution { font-size: 9px; }
     </style>
   </head>
   <body>
     <div id="map"></div>
+    <div class="map-legend">
+      <span class="legend-ring"></span>
+      <span>${Math.round(radius)} m office geofence</span>
+    </div>
+    <div class="map-controls">
+      <button type="button" id="center-office" class="map-btn">Office</button>
+      <button type="button" id="center-user" class="map-btn">My location</button>
+    </div>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
       const office = [${Number(officeLat)}, ${Number(officeLon)}];
@@ -105,18 +173,32 @@ const buildMapHtml = ({
       const companyIcon = L.divIcon({
         className: 'geo-marker',
         html: '<div class="geo-dot company-dot"></div>',
-        iconSize: [18, 18],
-        iconAnchor: [9, 9]
+        iconSize: [24, 24],
+        iconAnchor: [12, 12]
       });
-      L.marker(office, { icon: companyIcon }).addTo(map).bindTooltip('Company');
+      L.marker(office, { icon: companyIcon, zIndexOffset: 500 })
+        .addTo(map)
+        .bindTooltip('Office', {
+          permanent: true,
+          direction: 'top',
+          offset: [0, -12],
+          className: 'map-tooltip'
+        });
       if (user) {
         const userIcon = L.divIcon({
           className: 'geo-marker',
           html: '<div class="geo-dot user-dot"></div>',
-          iconSize: [18, 18],
-          iconAnchor: [9, 9]
+          iconSize: [14, 14],
+          iconAnchor: [7, 7]
         });
-        L.marker(user, { icon: userIcon }).addTo(map).bindTooltip('You');
+        L.marker(user, { icon: userIcon, zIndexOffset: 1000 })
+          .addTo(map)
+          .bindTooltip('You', {
+            permanent: true,
+            direction: 'bottom',
+            offset: [0, 10],
+            className: 'map-tooltip'
+          });
       }
       const latOffset = radius / 111320;
       const lngOffset = radius / (111320 * Math.max(Math.cos((office[0] * Math.PI) / 180), 0.01));
@@ -126,6 +208,29 @@ const buildMapHtml = ({
       );
       if (user) bounds.extend(user);
       map.fitBounds(bounds, { padding: [32, 32], maxZoom: 17 });
+
+      const notifyMapTouch = (active) => {
+        if (window.ReactNativeWebView) {
+          window.ReactNativeWebView.postMessage(active ? 'map-touch-start' : 'map-touch-end');
+        }
+      };
+      const mapElement = document.getElementById('map');
+      const handleMapTouch = (event) => notifyMapTouch(event.touches.length > 0);
+      mapElement.addEventListener('touchstart', handleMapTouch, { passive: true });
+      mapElement.addEventListener('touchend', handleMapTouch, { passive: true });
+      mapElement.addEventListener('touchcancel', handleMapTouch, { passive: true });
+
+      document.getElementById('center-office').addEventListener('click', () => {
+        map.flyTo(office, 16, { duration: 0.5 });
+      });
+      const centerUserButton = document.getElementById('center-user');
+      if (user) {
+        centerUserButton.addEventListener('click', () => {
+          map.flyTo(user, 17, { duration: 0.5 });
+        });
+      } else {
+        centerUserButton.disabled = true;
+      }
     </script>
   </body>
 </html>`;
@@ -249,6 +354,16 @@ export const AttendanceActionScreen = ({ navigation }) => {
   const [statusError, setStatusError] = useState('');
   const [isPunching, setIsPunching] = useState(false);
   const [mapSize, setMapSize] = useState(null);
+  const [isPageScrollEnabled, setIsPageScrollEnabled] = useState(true);
+
+  const handleMapMessage = useCallback((event) => {
+    const message = event.nativeEvent.data;
+    if (message === 'map-touch-start') {
+      setIsPageScrollEnabled(false);
+    } else if (message === 'map-touch-end') {
+      setIsPageScrollEnabled(true);
+    }
+  }, []);
 
   const loadStatus = useCallback(async () => {
     const email = currentUser?.email;
@@ -438,7 +553,12 @@ export const AttendanceActionScreen = ({ navigation }) => {
         navigation={navigation}
       />
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        scrollEnabled={isPageScrollEnabled}
+        nestedScrollEnabled
+      >
         <View
           style={styles.mapCard}
           onLayout={(e) => {
@@ -454,6 +574,8 @@ export const AttendanceActionScreen = ({ navigation }) => {
               javaScriptEnabled
               domStorageEnabled
               scrollEnabled={false}
+              nestedScrollEnabled
+              onMessage={handleMapMessage}
               mixedContentMode="never"
               setSupportMultipleWindows={false}
               androidLayerType="hardware"
