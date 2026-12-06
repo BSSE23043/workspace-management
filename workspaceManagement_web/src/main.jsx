@@ -3,17 +3,21 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { ThemeProvider } from './theme/ThemeContext';
 import { ToastProvider } from './components/ui';
+import { AuthProvider } from './context/AuthContext';
 import App from './App';
 import './styles/global.css';
 import './styles/components.css';
 import './styles/layout.css';
+import './styles/auth.css';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
       <ThemeProvider>
         <ToastProvider>
-          <App />
+          <AuthProvider>
+            <App />
+          </AuthProvider>
         </ToastProvider>
       </ThemeProvider>
     </BrowserRouter>
