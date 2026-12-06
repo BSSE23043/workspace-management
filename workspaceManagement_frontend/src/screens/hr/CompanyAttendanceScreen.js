@@ -6,6 +6,8 @@ import {
   SectionList,
   RefreshControl,
   Image,
+  Modal,
+  Pressable,
 } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/useTheme';
@@ -31,6 +33,7 @@ export const CompanyAttendanceScreen = ({ navigation }) => {
   const [refreshing, setRefreshing] = useState(false);
   const [calendarVisible, setCalendarVisible] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [selectedPhotoUri, setSelectedPhotoUri] = useState(null);
 
   const [leaves, setLeaves] = useState([]);
   const [logs, setLogs] = useState([]);
@@ -257,14 +260,25 @@ export const CompanyAttendanceScreen = ({ navigation }) => {
         </View>
       )}
       {item.checkInPhotoId ? (
-        <Image
-          source={{
-            uri: getAttendancePhotoUri(item.checkInPhotoId, currentUser?.email || ''),
-          }}
+        <Pressable
           style={styles.attendancePhoto}
-          resizeMode="cover"
-          accessibilityLabel={`${item.userName}'s check-in photo`}
-        />
+          onPress={() =>
+            setSelectedPhotoUri(
+              getAttendancePhotoUri(item.checkInPhotoId, currentUser?.email || '')
+            )
+          }
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${item.userName}'s check-in photo`}
+        >
+          <Image
+            source={{
+              uri: getAttendancePhotoUri(item.checkInPhotoId, currentUser?.email || ''),
+            }}
+            style={styles.attendancePhotoImage}
+            resizeMode="cover"
+            accessibilityLabel={`${item.userName}'s check-in photo`}
+          />
+        </Pressable>
       ) : item.status === 'PRESENT' ? (
         <Text style={[styles.photoUnavailable, { color: palette.textSecondary }]}>
           No check-in photo was saved for this record.
@@ -349,6 +363,34 @@ export const CompanyAttendanceScreen = ({ navigation }) => {
         title="Filter Company Attendance by Date"
         onSelectDate={(newDate) => setSelectedDate(newDate)}
       />
+
+      <Modal
+        visible={selectedPhotoUri !== null}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setSelectedPhotoUri(null)}
+      >
+        <View style={styles.photoViewerBackdrop}>
+          {selectedPhotoUri ? (
+            <Image
+              source={{ uri: selectedPhotoUri }}
+              style={styles.photoViewerImage}
+              resizeMode="contain"
+              accessibilityLabel="Attendance photo full screen"
+            />
+          ) : null}
+          <Pressable
+            style={styles.photoViewerClose}
+            onPress={() => setSelectedPhotoUri(null)}
+            accessibilityRole="button"
+            accessibilityLabel="Close full-screen photo"
+            hitSlop={12}
+          >
+            <Icon name="close" size={24} color="#FFFFFF" />
+          </Pressable>
+        </View>
+      </Modal>
 
       {loadError ? (
         <View style={styles.loadError}>
@@ -496,6 +538,32 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     marginTop: 10,
     backgroundColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  attendancePhotoImage: {
+    width: '100%',
+    height: '100%',
+  },
+  photoViewerBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.96)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  photoViewerImage: {
+    width: '100%',
+    height: '100%',
+  },
+  photoViewerClose: {
+    position: 'absolute',
+    top: 42,
+    right: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(30, 41, 59, 0.85)',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   photoUnavailable: {
     fontSize: 11,
