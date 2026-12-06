@@ -11,6 +11,13 @@ import CompanyProfilePage from '../pages/admin/CompanyProfilePage';
 import EmployeeDirectoryPage from '../pages/admin/EmployeeDirectoryPage';
 import EmployeeFormPage from '../pages/admin/EmployeeFormPage';
 import AdminProfilePage from '../pages/admin/AdminProfilePage';
+import HRDashboardPage from '../pages/hr/HRDashboardPage';
+import CompanyAttendancePage from '../pages/hr/CompanyAttendancePage';
+import SalaryEstimatesPage from '../pages/hr/SalaryEstimatesPage';
+import SalaryConfigPage from '../pages/hr/SalaryConfigPage';
+import HRTicketListPage from '../pages/hr/HRTicketListPage';
+import HRTicketDetailPage from '../pages/hr/HRTicketDetailPage';
+import HRProfilePage from '../pages/hr/HRProfilePage';
 
 const P = (title, mirrors, step) => <Placeholder title={title} mirrors={mirrors} step={step} />;
 
@@ -40,13 +47,13 @@ const AppRoutes = () => (
 
     {/* HR — HRNavigator */}
     <Route path="/hr" element={<RequireRole role="HR" />}>
-      <Route index element={P('HR Dashboard', 'HRDashboardScreen', 6)} />
-      <Route path="attendance" element={P('Company Attendance', 'CompanyAttendanceScreen', 6)} />
-      <Route path="payroll" element={P('Salary Estimates', 'SalaryEstimatesScreen', 6)} />
-      <Route path="payroll/config" element={P('Salary Configuration', 'SalaryConfigScreen', 6)} />
-      <Route path="tickets" element={P('HR Ticket Queue', 'HRTicketListScreen', 6)} />
-      <Route path="tickets/:ticketId" element={P('Ticket Detail', 'HRTicketDetailScreen', 6)} />
-      <Route path="profile" element={P('HR Profile', 'HRProfileScreen', 6)} />
+      <Route index element={<HRDashboardPage />} />
+      <Route path="attendance" element={<CompanyAttendancePage />} />
+      <Route path="payroll" element={<SalaryEstimatesPage />} />
+      <Route path="payroll/config" element={<SalaryConfigPage />} />
+      <Route path="tickets" element={<HRTicketListPage />} />
+      <Route path="tickets/:ticketId" element={<HRTicketDetailPage />} />
+      <Route path="profile" element={<HRProfilePage />} />
     </Route>
 
     {/* MANAGER — ManagerNavigator */}

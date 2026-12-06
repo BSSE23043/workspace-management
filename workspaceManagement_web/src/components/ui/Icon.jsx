@@ -3,6 +3,7 @@
 const GLYPH_MAP = {
   menu: '☰',
   'arrow-back': '←',
+  'chevron-back': '‹',
   'chevron-forward': '›',
   'chevron-down': '▾',
   'chevron-up': '▴',
