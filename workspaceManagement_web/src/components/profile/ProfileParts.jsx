@@ -11,7 +11,7 @@ const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 
 // Reads an image file into a data: URI — the web stand-in for the mobile
 // react-native-image-picker gallery flow (utils/imagePicker.js).
-const readImageFile = (file) =>
+export const readImageFile = (file) =>
   new Promise((resolve, reject) => {
     if (!file.type.startsWith('image/')) {
       reject(new Error('Please choose an image file.'));
@@ -27,7 +27,14 @@ const readImageFile = (file) =>
     reader.readAsDataURL(file);
   });
 
-export const ProfileHeader = ({ user, role, subtitle, canChangePhoto = false, changePhotoLabel = 'Change Profile Photo' }) => {
+export const ProfileHeader = ({
+  user,
+  role,
+  roleText,
+  subtitle,
+  canChangePhoto = false,
+  changePhotoLabel = 'Change Profile Photo',
+}) => {
   const { setOwnAvatar } = useAuth();
   const toast = useToast();
   const fileRef = useRef(null);
@@ -57,7 +64,7 @@ export const ProfileHeader = ({ user, role, subtitle, canChangePhoto = false, ch
       </div>
       <h2 className="profile-name">{user?.name}</h2>
       {subtitle && <p className="text-secondary">{subtitle}</p>}
-      <Badge tone="primary" className="profile-role">{theme.roleLabel}</Badge>
+      <Badge tone="primary" className="profile-role">{roleText || theme.roleLabel}</Badge>
       {canChangePhoto && (
         <>
           <input ref={fileRef} type="file" accept="image/*" hidden onChange={handleFile} />

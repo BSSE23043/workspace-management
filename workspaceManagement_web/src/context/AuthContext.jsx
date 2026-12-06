@@ -55,12 +55,26 @@ export const AuthProvider = ({ children }) => {
 
   const [avatars, setAvatars] = useState(() => getItem(STORAGE_KEYS.AVATARS, {}) || {});
 
+  // Sets (or clears, with a falsy uri) the browser-stored DP of any user;
+  // the Company Admin uses this when assigning an employee's DP.
+  const setAvatarFor = useCallback((email, dataUri) => {
+    const key = String(email || '').toLowerCase().trim();
+    if (!key) return;
+    setAvatars((prev) => {
+      const next = { ...prev };
+      if (dataUri) next[key] = dataUri;
+      else delete next[key];
+      return setItem(STORAGE_KEYS.AVATARS, next);
+    });
+  }, []);
+
+  const avatarFor = useCallback((email) => avatars[String(email || '').toLowerCase().trim()] || null, [avatars]);
+
   const setOwnAvatar = useCallback(
     (dataUri) => {
-      if (!currentUser?.email) return;
-      setAvatars((prev) => setItem(STORAGE_KEYS.AVATARS, { ...prev, [currentUser.email]: dataUri }));
+      if (currentUser?.email) setAvatarFor(currentUser.email, dataUri);
     },
-    [currentUser]
+    [currentUser, setAvatarFor]
   );
 
   const login = useCallback(async (email, password, rememberDevice = true) => {
@@ -120,15 +134,15 @@ export const AuthProvider = ({ children }) => {
 
   const sessionUser = useMemo(
     () =>
-      currentUser && avatars[currentUser.email]
-        ? { ...currentUser, avatarCustomUri: avatars[currentUser.email] }
+      currentUser && avatarFor(currentUser.email)
+        ? { ...currentUser, avatarCustomUri: avatarFor(currentUser.email) }
         : currentUser,
-    [currentUser, avatars]
+    [currentUser, avatarFor]
   );
 
   const value = useMemo(
-    () => ({ currentUser: sessionUser, login, logout, updateCurrentUser, setOwnAvatar }),
-    [sessionUser, login, logout, updateCurrentUser, setOwnAvatar]
+    () => ({ currentUser: sessionUser, login, logout, updateCurrentUser, setOwnAvatar, setAvatarFor, avatarFor }),
+    [sessionUser, login, logout, updateCurrentUser, setOwnAvatar, setAvatarFor, avatarFor]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

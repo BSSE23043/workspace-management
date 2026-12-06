@@ -6,6 +6,11 @@ import Placeholder from './Placeholder';
 import SuperAdminDashboardPage from '../pages/superAdmin/SuperAdminDashboardPage';
 import CompanyAdminsPage from '../pages/superAdmin/CompanyAdminsPage';
 import SuperAdminProfilePage from '../pages/superAdmin/SuperAdminProfilePage';
+import AdminDashboardPage from '../pages/admin/AdminDashboardPage';
+import CompanyProfilePage from '../pages/admin/CompanyProfilePage';
+import EmployeeDirectoryPage from '../pages/admin/EmployeeDirectoryPage';
+import EmployeeFormPage from '../pages/admin/EmployeeFormPage';
+import AdminProfilePage from '../pages/admin/AdminProfilePage';
 
 const P = (title, mirrors, step) => <Placeholder title={title} mirrors={mirrors} step={step} />;
 
@@ -25,12 +30,12 @@ const AppRoutes = () => (
 
     {/* ADMIN — AdminDrawerNavigator */}
     <Route path="/admin" element={<RequireRole role="ADMIN" />}>
-      <Route index element={P('Executive Dashboard', 'AdminDashboardScreen', 5)} />
-      <Route path="company" element={P('Company Profile & Geofence', 'CompanyProfileScreen', 5)} />
-      <Route path="employees" element={P('Employee Directory', 'EmployeeDirectoryScreen', 5)} />
-      <Route path="employees/new" element={P('Add User', 'EmployeeFormScreen', 5)} />
-      <Route path="employees/:email" element={P('Edit User', 'EmployeeFormScreen', 5)} />
-      <Route path="profile" element={P('Admin Profile', 'AdminProfileScreen', 5)} />
+      <Route index element={<AdminDashboardPage />} />
+      <Route path="company" element={<CompanyProfilePage />} />
+      <Route path="employees" element={<EmployeeDirectoryPage />} />
+      <Route path="employees/new" element={<EmployeeFormPage />} />
+      <Route path="employees/:email" element={<EmployeeFormPage key="edit" />} />
+      <Route path="profile" element={<AdminProfilePage />} />
     </Route>
 
     {/* HR — HRNavigator */}
