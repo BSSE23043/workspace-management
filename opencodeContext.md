@@ -580,6 +580,20 @@ The theme flag was moved out of the old `ThemeContext` into the `theme` slice (s
   - `package.json`: added `@react-native-firebase/app` ^27.2.0 and `@react-native-firebase/firestore`
     ^27.2.0 (Firebase not yet wired into any screen).
   - `android/app/src/main/AndroidManifest.xml`: added 2 lines (map/location-related).
+- **2026-12-06** - **Admin campus geofence now picked on real Google Maps (replaces fake image + tap math).**
+  - Added `react-native-maps` (^1.29.11, Google provider). New
+    `src/components/common/MapLocationPickerModal.js`: full-screen map; tap / POI tap / draggable pin,
+    "Use My Location" (runtime `PermissionsAndroid` + `onUserLocationChange`), Map/Satellite/Hybrid,
+    radius input with a to-scale `Circle`, reverse-geocoded address via `addressForCoordinate`.
+  - `CompanyProfileScreen`: lite-mode Google map preview of the saved geofence (placeholder when unset),
+    picker result fills lat/lng (6 dp)/radius and suggests the campus name; save now refuses invalid
+    coordinates instead of silently falling back to Lahore `31.5204, 74.3587`.
+  - Android: `ACCESS_FINE/COARSE_LOCATION` permissions; `com.google.android.geo.API_KEY` meta-data from
+    the `googleMapsApiKey` manifest placeholder, read in `app/build.gradle` from `android/local.properties`
+    `GOOGLE_MAPS_API_KEY` (or env var) so the key is never committed. Setup:
+    `documentation/google maps setup.md`.
+  - Backend unchanged: `adminController` still returns Lahore defaults when `geofence_lat/lng` are NULL.
+
 - **2026-11-18** - **Resolved the `Manager` merge `1e01742` (10 keep-both files) and moved tasks to the single MySQL database.**
   - Restored Manager's canonical task router/client/`MyTasksScreen`, removed the duplicated bootstrap and
     JSON fragments in `server.js` / `db.js` / `package.json` / `package-lock.json` / `.env.example`.
