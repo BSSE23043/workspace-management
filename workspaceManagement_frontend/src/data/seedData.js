@@ -43,10 +43,8 @@ export const SEED_ATTENDANCE = [];
 // HR DEMO SEEDS REMOVED.
 // HR tickets and per-employee salary overrides now start EMPTY and are built
 // up at runtime by real users:
-//   - employees submit HR tickets (services/ticketService.createTicket)
-//   - HR configures company-wide policy + per-employee overrides
-//     (services/salaryService.updateCompanySalaryConfig /
-//      updateEmployeeSalaryOverride)
+//   - employees submit HR tickets through the ticket API
+//   - HR configures salary policy and per-employee overrides through the salary API
 // The companyWide salary block below is functional payroll POLICY defaults
 // (rates only), not demo records. Fixed allowances were removed entirely —
 // they no longer exist in config and no longer count toward net pay.
