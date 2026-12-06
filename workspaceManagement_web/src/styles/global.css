@@ -1,0 +1,95 @@
+/* WMS web — global tokens & base styles.
+   Colour variables are set at runtime by ThemeContext from the role palette
+   (same palette as the mobile app). The defaults below are the light ADMIN
+   theme so the page never flashes unstyled. */
+:root {
+  --primary: #1E293B;
+  --secondary: #0F172A;
+  --primary-light: #F1F5F9;
+  --primary-badge: #E2E8F0;
+  --primary-text: #0F172A;
+  --background: #F8FAFC;
+  --surface: #FFFFFF;
+  --card: #FFFFFF;
+  --card-border: #E2E8F0;
+  --text-primary: #0F172A;
+  --text-secondary: #64748B;
+  --text-muted: #94A3B8;
+  --divider: #F1F5F9;
+  --input-bg: #F8FAFC;
+  --input-border: #CBD5E1;
+
+  --success: #059669;
+  --success-soft: #D1FAE5;
+  --danger: #DC2626;
+  --danger-soft: #FEE2E2;
+  --warning: #D97706;
+  --warning-soft: #FEF3C7;
+  --info: #2563EB;
+  --info-soft: #DBEAFE;
+
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.08);
+  --font: 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --success-soft: rgba(5, 150, 105, 0.18);
+  --danger-soft: rgba(220, 38, 38, 0.18);
+  --warning-soft: rgba(217, 119, 6, 0.18);
+  --info-soft: rgba(37, 99, 235, 0.18);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-primary);
+  background: var(--background);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4 {
+  margin: 0;
+  line-height: 1.25;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}

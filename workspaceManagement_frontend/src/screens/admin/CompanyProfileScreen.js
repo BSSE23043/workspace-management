@@ -1,13 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
-  Image,
   Alert,
-  Modal,
 } from 'react-native';
+import MapView, { Circle, Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 import { useTheme } from '../../hooks/useTheme';
 import { useAuth } from '../../context/AuthContext';
 import { loadCompanyProfile, saveCompanyProfile } from '../../services/companyService';
@@ -16,9 +15,10 @@ import AppInput from '../../components/common/AppInput';
 import AppButton from '../../components/common/AppButton';
 import ChipButton from '../../components/common/ChipButton';
 import CardButton from '../../components/common/CardButton';
-import IconButton from '../../components/common/IconButton';
 import Icon from '../../components/common/Icon';
-import { IMAGES } from '../../assets/images';
+import MapLocationPickerModal, {
+  isValidCoordinate,
+} from '../../components/common/MapLocationPickerModal';
 
 const ALL_DAYS = [
   { key: 'M', label: 'Mon' },
@@ -53,6 +53,14 @@ export const CompanyProfileScreen = ({ navigation }) => {
   const [workingDaysPerMonth, setWorkingDaysPerMonth] = useState('22');
   const [absenceDeduction, setAbsenceDeduction] = useState('5000');
   const [isProfileLoaded, setIsProfileLoaded] = useState(false);
+  const [pickedAddress, setPickedAddress] = useState('');
+
+  // Parsed geofence centre (null while the inputs don't hold a real coordinate)
+  const campusCoordinate = useMemo(() => {
+    const c = { latitude: parseFloat(latitude), longitude: parseFloat(longitude) };
+    return isValidCoordinate(c) ? c : null;
+  }, [latitude, longitude]);
+  const radiusMeters = parseInt(radius, 10) || 200;
 
   // Load the company profile from the MySQL backend once on mount
   useEffect(() => {
@@ -92,20 +100,38 @@ export const CompanyProfileScreen = ({ navigation }) => {
     }
   };
 
+  const handleMapConfirm = picked => {
+    setLatitude(picked.latitude.toFixed(6));
+    setLongitude(picked.longitude.toFixed(6));
+    setRadius(String(picked.radiusMeters));
+    setPickedAddress(picked.address);
+    if (!mainCampus.trim() && (picked.placeName || picked.address)) {
+      setMainCampus(picked.placeName || picked.address);
+    }
+    setMapModalVisible(false);
+  };
+
   const handleSave = async () => {
     if (!isProfileLoaded) {
       Alert.alert('Profile Not Loaded', 'Load company settings before saving changes.');
       return;
     }
 
+    if (!campusCoordinate) {
+      Alert.alert(
+        'Campus Location Missing',
+        'Pick the main campus on the map (or enter a valid latitude between -90 and 90 and longitude between -180 and 180) before saving.'
+      );
+      return;
+    }
     const payload = {
       name: name.trim(),
       mainCampus: mainCampus.trim(),
       timezone: timezone.trim(),
       workingDays,
-      latitude: parseFloat(latitude) || 31.5204,
-      longitude: parseFloat(longitude) || 74.3587,
-      geofenceRadiusMeters: parseInt(radius, 10) || 200,
+      latitude: campusCoordinate.latitude,
+      longitude: campusCoordinate.longitude,
+      geofenceRadiusMeters: radiusMeters,
       standardWorkingDaysPerMonth: parseInt(workingDaysPerMonth, 10) || 22,
       defaultAbsenceDeduction: parseInt(absenceDeduction, 10) || 5000,
       shiftStartTime,
@@ -262,36 +288,56 @@ export const CompanyProfileScreen = ({ navigation }) => {
             placeholder="e.g. Main Campus — Lahore HQ"
           />
 
-          {/* Map Preview Container with dashed radius circle and pin */}
+          {/* Live Google Maps preview of the saved/selected geofence (lite mode = static, cheap) */}
           <CardButton
             style={styles.mapContainer}
             onPress={() => setMapModalVisible(true)}
             activeOpacity={0.9}
-            accessibilityLabel="Open Fullscreen Interactive Map Picker"
+            accessibilityLabel="Open Google Maps location picker"
           >
-            <Image
-              source={IMAGES.mapLahoreCampus}
-              style={styles.mapImage}
-              resizeMode="cover"
-            />
-            {/* Dashed 200m circle overlay */}
-            <View style={styles.dashedGeofenceCircle} />
-            {/* Centered Main Campus Pin */}
-            <View style={styles.mapPinContainer}>
-              <View style={styles.pinBubble}>
-                <Text style={styles.pinBubbleText}>{mainCampus.trim() || 'Main Campus HQ'}</Text>
+            {campusCoordinate ? (
+              <MapView
+                key={`${campusCoordinate.latitude},${campusCoordinate.longitude},${radiusMeters}`}
+                provider={PROVIDER_GOOGLE}
+                liteMode
+                pointerEvents="none"
+                style={StyleSheet.absoluteFill}
+                initialRegion={{
+                  ...campusCoordinate,
+                  latitudeDelta: Math.max(0.004, (radiusMeters / 111000) * 3),
+                  longitudeDelta: Math.max(0.004, (radiusMeters / 111000) * 3),
+                }}
+              >
+                <Circle
+                  center={campusCoordinate}
+                  radius={radiusMeters}
+                  strokeColor="#2563EB"
+                  strokeWidth={2}
+                  fillColor="rgba(37, 99, 235, 0.15)"
+                />
+                <Marker coordinate={campusCoordinate} />
+              </MapView>
+            ) : (
+              <View style={styles.mapPlaceholder}>
+                <Icon name="map" size={28} color="#64748B" />
+                <Text style={styles.mapPlaceholderText}>No campus location set yet</Text>
               </View>
-              <Icon name="location" size={26} color="#DC2626" />
-            </View>
+            )}
             <View style={styles.tapToEditBadge}>
               <Icon name="map" size={14} color="#FFFFFF" />
-              <Text style={styles.tapToEditText}>Tap to Open Interactive Map</Text>
+              <Text style={styles.tapToEditText}>Tap to Pick on Google Maps</Text>
             </View>
           </CardButton>
 
+          {Boolean(pickedAddress) && (
+            <Text style={[styles.pickedAddress, { color: palette.textSecondary }]}>
+              📍 {pickedAddress}
+            </Text>
+          )}
+
           {/* Open Map Button */}
           <AppButton
-            title="Open Interactive Map Location Picker"
+            title={campusCoordinate ? 'Change Location on Google Maps' : 'Pick Location on Google Maps'}
             variant="primary"
             size="md"
             icon="map"
@@ -306,7 +352,7 @@ export const CompanyProfileScreen = ({ navigation }) => {
                 value={latitude}
                 onChangeText={setLatitude}
                 keyboardType="numeric"
-                placeholder="31.5204"
+                placeholder="Pick on map"
               />
             </View>
             <View style={{ flex: 1 }}>
@@ -315,7 +361,7 @@ export const CompanyProfileScreen = ({ navigation }) => {
                 value={longitude}
                 onChangeText={setLongitude}
                 keyboardType="numeric"
-                placeholder="74.3587"
+                placeholder="Pick on map"
               />
             </View>
           </View>
@@ -330,98 +376,16 @@ export const CompanyProfileScreen = ({ navigation }) => {
           />
         </View>
 
-        {/* Interactive Map Picker Modal */}
-        <Modal
+        {/* Google Maps location picker (real coordinates) */}
+        <MapLocationPickerModal
           visible={mapModalVisible}
-          animationType="slide"
-          transparent
-          onRequestClose={() => setMapModalVisible(false)}
-        >
-          <View style={styles.modalOverlay}>
-            <View style={[styles.modalCard, { backgroundColor: palette.surface, borderColor: palette.cardBorder }]}>
-              <View style={styles.modalHeader}>
-                <View>
-                  <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>
-                    Main Campus Geofence Map Picker
-                  </Text>
-                  <Text style={[styles.modalSubtitle, { color: palette.textSecondary }]}>
-                    Tap anywhere on the map to set main campus geofence coordinates
-                  </Text>
-                </View>
-                <IconButton
-                  icon="close"
-                  size={22}
-                  color={palette.textSecondary}
-                  variant="plain"
-                  onPress={() => setMapModalVisible(false)}
-                  accessibilityLabel="Close map picker"
-                />
-              </View>
-
-              {/* Interactive Visual Map Area with Tap Detector */}
-              <CardButton
-                style={styles.interactiveMapBox}
-                activeOpacity={0.95}
-                accessibilityLabel="Tap map to reposition geofence"
-                onPress={(evt) => {
-                  const { locationX, locationY } = evt.nativeEvent;
-                  // Map relative touch coordinates into subtle coordinate adjustments
-                  const deltaLat = ((locationY - 110) / 110) * 0.005;
-                  const deltaLng = ((locationX - 150) / 150) * 0.005;
-                  const newLat = (31.5204 - deltaLat).toFixed(4);
-                  const newLng = (74.3587 + deltaLng).toFixed(4);
-                  setLatitude(String(newLat));
-                  setLongitude(String(newLng));
-                }}
-              >
-                <Image
-                  source={IMAGES.mapLahoreCampus}
-                  style={styles.modalMapImage}
-                  resizeMode="cover"
-                />
-                <View style={styles.modalGeofenceCircle} />
-                <View style={styles.modalCenterPin}>
-                  <View style={styles.pinBubble}>
-                    <Text style={styles.pinBubbleText}>{mainCampus.trim() || 'Main Campus Center'}</Text>
-                  </View>
-                  <Icon name="location" size={32} color="#DC2626" />
-                </View>
-                <View style={styles.mapHintBadge}>
-                  <Text style={styles.mapHintText}>📍 Tap map to reposition pin coordinates</Text>
-                </View>
-              </CardButton>
-
-              {/* Current Active Pin Readout */}
-              <View style={[styles.coordBanner, { backgroundColor: palette.background, borderColor: palette.cardBorder }]}>
-                <View style={styles.coordCol}>
-                  <Text style={styles.coordLabel}>LATITUDE</Text>
-                  <Text style={[styles.coordVal, { color: palette.primary }]}>{latitude}</Text>
-                </View>
-                <View style={styles.coordCol}>
-                  <Text style={styles.coordLabel}>LONGITUDE</Text>
-                  <Text style={[styles.coordVal, { color: palette.primary }]}>{longitude}</Text>
-                </View>
-                <View style={styles.coordCol}>
-                  <Text style={styles.coordLabel}>RADIUS</Text>
-                  <Text style={[styles.coordVal, { color: palette.primary }]}>{radius}m</Text>
-                </View>
-              </View>
-
-              {/* Apply Button */}
-              <AppButton
-                title="Apply Selected Map Coordinates"
-                variant="primary"
-                size="md"
-                icon="checkmark-circle"
-                fullWidth
-                onPress={() => {
-                  setMapModalVisible(false);
-                  Alert.alert('Map Location Applied', `Main campus coordinates updated to (${latitude}, ${longitude}) with ${radius}m geofence.`);
-                }}
-              />
-            </View>
-          </View>
-        </Modal>
+          initialCoordinate={campusCoordinate}
+          radiusMeters={radiusMeters}
+          campusName={mainCampus.trim()}
+          palette={palette}
+          onCancel={() => setMapModalVisible(false)}
+          onConfirm={handleMapConfirm}
+        />
 
         {/* Default Salary & Deduction Policy */}
         <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}>
@@ -507,35 +471,19 @@ const styles = StyleSheet.create({
     backgroundColor: '#E2E8F0',
     marginBottom: 16,
   },
-  mapImage: {
-    width: '100%',
-    height: '100%',
-  },
-  dashedGeofenceCircle: {
-    position: 'absolute',
-    width: 130,
-    height: 130,
-    borderRadius: 65,
-    borderWidth: 2,
-    borderColor: '#2563EB',
-    borderStyle: 'dashed',
-    backgroundColor: 'rgba(37, 99, 235, 0.12)',
-  },
-  mapPinContainer: {
-    position: 'absolute',
+  mapPlaceholder: {
     alignItems: 'center',
+    gap: 6,
   },
-  pinBubble: {
-    backgroundColor: '#1E293B',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    marginBottom: 2,
+  mapPlaceholderText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
   },
-  pinBubbleText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '700',
+  pickedAddress: {
+    fontSize: 12,
+    marginTop: -8,
+    marginBottom: 12,
   },
   tapToEditBadge: {
     position: 'absolute',
@@ -556,98 +504,6 @@ const styles = StyleSheet.create({
   },
   coordsRow: {
     flexDirection: 'row',
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 16,
-  },
-  modalCard: {
-    width: '100%',
-    maxWidth: 420,
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 16,
-    maxHeight: '90%',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 12,
-  },
-  modalTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  modalSubtitle: {
-    fontSize: 11,
-    marginTop: 2,
-    maxWidth: 300,
-  },
-  interactiveMapBox: {
-    height: 220,
-    borderRadius: 12,
-    overflow: 'hidden',
-    position: 'relative',
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#CBD5E1',
-    marginBottom: 12,
-  },
-  modalMapImage: {
-    width: '100%',
-    height: '100%',
-  },
-  modalGeofenceCircle: {
-    position: 'absolute',
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    borderWidth: 2,
-    borderColor: '#2563EB',
-    borderStyle: 'dashed',
-    backgroundColor: 'rgba(37, 99, 235, 0.15)',
-  },
-  modalCenterPin: {
-    position: 'absolute',
-    alignItems: 'center',
-  },
-  mapHintBadge: {
-    position: 'absolute',
-    bottom: 8,
-    backgroundColor: 'rgba(15, 23, 42, 0.8)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  mapHintText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  coordBanner: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    marginBottom: 12,
-  },
-  coordCol: {
-    alignItems: 'center',
-  },
-  coordLabel: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: '#64748B',
-  },
-  coordVal: {
-    fontSize: 13,
-    fontWeight: '800',
-    marginTop: 2,
   },
 });
 

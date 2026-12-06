@@ -21,6 +21,19 @@ def enableProguardInReleaseBuilds = false
  */
 def jscFlavor = 'org.webkit:android-jsc:+'
 
+/**
+ * Google Maps SDK for Android key (used by react-native-maps in the Admin
+ * Company Profile geofence picker). Kept OUT of git: put
+ *   GOOGLE_MAPS_API_KEY=your_key_here
+ * in android/local.properties (gitignored), or export it as an env var.
+ */
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withInputStream { localProperties.load(it) }
+}
+def googleMapsApiKey = localProperties.getProperty("GOOGLE_MAPS_API_KEY") ?: (System.getenv("GOOGLE_MAPS_API_KEY") ?: "")
+
 android {
     ndkVersion rootProject.ndkVersion
     buildToolsVersion rootProject.buildToolsVersion
@@ -33,6 +46,7 @@ android {
         targetSdkVersion rootProject.targetSdkVersion
         versionCode 1
         versionName "1.0"
+        manifestPlaceholders = [googleMapsApiKey: googleMapsApiKey]
     }
     signingConfigs {
         debug {
@@ -45,14 +59,14 @@ android {
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
-            manifestPlaceholders = [usesCleartextTraffic: "true"]
+            manifestPlaceholders += [usesCleartextTraffic: "true"]
         }
         release {
             // Caution! In production, you need to generate your own keystore file.
             signingConfig signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
-            manifestPlaceholders = [usesCleartextTraffic: "false"]
+            manifestPlaceholders += [usesCleartextTraffic: "false"]
         }
     }
 }
