@@ -98,7 +98,7 @@ export const SalaryEstimatesScreen = ({ navigation }) => {
       (l) => l.userId === emp?.id && (l.date || '').startsWith(monthPrefix)
     );
     const presentDays = empLogs.filter(
-      (l) => l.status === 'PRESENT' || l.status === 'CORRECTED_PRESENT'
+      (l) => l.status === 'PRESENT'
     ).length;
     const empLeaves = leaves.filter(
       (l) =>

@@ -72,9 +72,7 @@ export const HRDashboardScreen = ({ navigation }) => {
   // Staff-only KPIs — the logged-in HR's own punches/leaves are never counted
   const todaysLogs = logs.filter((l) => l.date === todayStr && l.userId !== currentUser?.id);
   const presentUserIds = new Set(
-    todaysLogs
-      .filter((l) => l.status === 'PRESENT' || l.status === 'CORRECTED_PRESENT')
-      .map((l) => l.userId)
+    todaysLogs.filter((l) => l.status === 'PRESENT').map((l) => l.userId)
   );
   const checkedInCount = presentUserIds.size;
   const approvedLeaveCount = leaves.filter(
@@ -112,10 +110,6 @@ export const HRDashboardScreen = ({ navigation }) => {
     ...employeeLeaves.filter((l) => l.status !== 'PENDING'),
   ];
   const pendingLeaveCount = employeeLeaves.filter((l) => l.status === 'PENDING').length;
-  // Attendance corrections actually applied today (HR-corrected punch records)
-  const correctionsToday = todaysLogs.filter(
-    (l) => l.status === 'CORRECTED_PRESENT' || l.statusCategory === 'HR CORRECTED RECORDS'
-  ).length;
   const recentTickets = tickets.slice(0, 4);
 
   const handleHrApprove = async (leave) => {
@@ -167,7 +161,7 @@ export const HRDashboardScreen = ({ navigation }) => {
           <Text style={styles.loadError}>{loadError}</Text>
         ) : null}
 
-        {/* Today's Attendance 2x2 KPI Grid */}
+        {/* Today's Attendance KPIs */}
         <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>
           Today&apos;s Attendance Overview
         </Text>
@@ -183,10 +177,6 @@ export const HRDashboardScreen = ({ navigation }) => {
           <View style={[styles.kpiCard, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}>
             <Text style={[styles.kpiValue, { color: '#2563EB' }]}>{pad(approvedLeaveCount)}</Text>
             <Text style={[styles.kpiLabel, { color: palette.textSecondary }]}>Approved Leave</Text>
-          </View>
-          <View style={[styles.kpiCard, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}>
-            <Text style={[styles.kpiValue, { color: '#D97706' }]}>{pad(correctionsToday)}</Text>
-            <Text style={[styles.kpiLabel, { color: palette.textSecondary }]}>Corrections</Text>
           </View>
         </View>
 
@@ -285,7 +275,7 @@ export const HRDashboardScreen = ({ navigation }) => {
           </View>
 
           <Text style={[styles.cardBodyText, { color: palette.textSecondary }]}>
-            {openTickets} Active Inquiries • {correctionsToday} Attendance Corrections Today
+            {openTickets} Active Inquiries
           </Text>
 
           <AppButton

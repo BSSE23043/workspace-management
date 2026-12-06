@@ -90,11 +90,11 @@ export const CompanyAttendanceScreen = ({ navigation }) => {
     // Real records for the date. If HR approved a leave covering this date, any
     // record WITHOUT a verified punch (e.g. an ABSENT / geofence-fail log) is
     // shown as ON_LEAVE instead — an approved leave always beats an absence.
-    // Confirmed punches (PRESENT / CORRECTED_PRESENT) are never overridden.
+    // A verified punch is never replaced by an approved-leave status.
     const real = logs
       .filter((l) => l.date === selectedDate && l.userId !== currentUser?.id)
       .map((l) => {
-        const hasVerifiedPunch = l.status === 'PRESENT' || l.status === 'CORRECTED_PRESENT';
+        const hasVerifiedPunch = l.status === 'PRESENT';
         if (!hasVerifiedPunch && isOnApprovedLeave(leaves, l.userId, selectedDate)) {
           return { ...l, status: 'ON_LEAVE', statusCategory: 'APPROVED LEAVE' };
         }
@@ -138,10 +138,6 @@ export const CompanyAttendanceScreen = ({ navigation }) => {
     () => dateLogs.filter((l) => !l.checkOutTime && l.status === 'PRESENT'),
     [dateLogs]
   );
-  const correctedList = useMemo(
-    () => dateLogs.filter((l) => l.status === 'CORRECTED_PRESENT' || l.statusCategory === 'HR CORRECTED RECORDS'),
-    [dateLogs]
-  );
   const absentList = useMemo(
     () => dateLogs.filter((l) => l.status === 'ABSENT' || l.status === 'ON_LEAVE' || l.statusCategory === 'UNEXCUSED ABSENT'),
     [dateLogs]
@@ -166,12 +162,12 @@ export const CompanyAttendanceScreen = ({ navigation }) => {
         });
       }
     }
-    if (selectedStatus === 'ALL' || selectedStatus === 'OPEN') {
-      if (correctedList.length > 0) {
+    if (selectedStatus === 'OPEN') {
+      if (openSessionList.length > 0) {
         result.push({
-          title: `HR CORRECTED RECORDS (${correctedList.length})`,
-          data: correctedList,
-          accent: '#D97706',
+          title: `OPEN PUNCHES (${openSessionList.length})`,
+          data: openSessionList,
+          accent: '#2563EB',
         });
       }
     }
@@ -185,7 +181,7 @@ export const CompanyAttendanceScreen = ({ navigation }) => {
       }
     }
     return result;
-  }, [presentList, correctedList, absentList, selectedStatus]);
+  }, [presentList, openSessionList, absentList, selectedStatus]);
 
   const formattedDisplayDate = useMemo(() => {
     const p = selectedDate.split('-');
@@ -210,7 +206,7 @@ export const CompanyAttendanceScreen = ({ navigation }) => {
             styles.statusTag,
             item.status === 'PRESENT'
               ? styles.tagGreen
-              : item.status === 'CORRECTED_PRESENT' || item.status === 'ON_LEAVE'
+              : item.status === 'ON_LEAVE'
               ? styles.tagAmber
               : styles.tagRed,
           ]}
@@ -220,7 +216,7 @@ export const CompanyAttendanceScreen = ({ navigation }) => {
               styles.statusTagText,
               item.status === 'PRESENT'
                 ? styles.textGreen
-                : item.status === 'CORRECTED_PRESENT' || item.status === 'ON_LEAVE'
+                : item.status === 'ON_LEAVE'
                 ? styles.textAmber
                 : styles.textRed,
             ]}
@@ -255,11 +251,6 @@ export const CompanyAttendanceScreen = ({ navigation }) => {
         </View>
       </View>
 
-      {Boolean(item.correctionNote) && (
-        <View style={styles.noteBox}>
-          <Text style={styles.noteText}>Override: {item.correctionNote}</Text>
-        </View>
-      )}
       {Boolean(item.absenceReason) && (
         <View style={[styles.noteBox, { backgroundColor: '#FEE2E2' }]}>
           <Text style={[styles.noteText, { color: '#DC2626' }]}>Reason: {item.absenceReason}</Text>

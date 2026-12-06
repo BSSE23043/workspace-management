@@ -9,4 +9,3 @@ export * from './tasks';
 export * from './attendance';
 export * from './requirements';
 export * from './dashboard';
-export * from './preferences';
