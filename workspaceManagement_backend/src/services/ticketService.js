@@ -9,7 +9,8 @@ const TICKET_COLUMNS = `
   t.event_date,
   t.status,
   t.created_at,
-  u.name AS user_name
+  u.name AS user_name,
+  u.company_id
 `;
 
 const toTimestamp = (value) => (value ? new Date(value).getTime() : null);
@@ -18,6 +19,7 @@ const toApiTicket = (row, timeline) => ({
   id: row.id,
   userId: row.user_email,
   userName: row.user_name || '',
+  companyId: row.company_id,
   subject: row.subject,
   explanation: row.description || '',
   date: row.event_date || (row.created_at ? String(row.created_at).slice(0, 10) : ''),
@@ -75,6 +77,19 @@ const listTicketsByUser = async (userEmail) => {
     [userEmail]
   );
 
+  const timelines = await getTimelinesByTicketIds(rows.map((row) => row.id));
+  return rows.map((row) => toApiTicket(row, timelines.get(row.id) || []));
+};
+
+const listTicketsByCompany = async (companyId) => {
+  const [rows] = await pool.execute(
+    `SELECT ${TICKET_COLUMNS}
+       FROM hr_tickets t
+       JOIN users u ON u.email = t.user_email
+      WHERE u.company_id = ?
+      ORDER BY t.created_at DESC, t.id DESC`,
+    [companyId]
+  );
   const timelines = await getTimelinesByTicketIds(rows.map((row) => row.id));
   return rows.map((row) => toApiTicket(row, timelines.get(row.id) || []));
 };
@@ -144,10 +159,40 @@ const addTicketMessage = async ({ ticketId, authorEmail, message }) => {
   return findTicketById(ticketId);
 };
 
+const updateTicketStatus = async ({ ticketId, status, authorEmail, note }) => {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [result] = await connection.execute(
+      'UPDATE hr_tickets SET status = ? WHERE id = ?',
+      [status, ticketId]
+    );
+    if (result.affectedRows === 0) {
+      await connection.rollback();
+      return null;
+    }
+
+    await connection.execute(
+      `INSERT INTO ticket_messages (id, ticket_id, author_email, body)
+       VALUES (?, ?, ?, ?)`,
+      [crypto.randomUUID(), ticketId, authorEmail, note]
+    );
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+  return findTicketById(ticketId);
+};
+
 module.exports = {
   findUserByEmail,
   listTicketsByUser,
+  listTicketsByCompany,
   findTicketById,
   createTicket,
   addTicketMessage,
+  updateTicketStatus,
 };

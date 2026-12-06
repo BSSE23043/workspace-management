@@ -107,6 +107,7 @@ export const AttendanceActionScreen = ({ navigation }) => {
   const [isStatusLoading, setIsStatusLoading] = useState(true);
   const [statusError, setStatusError] = useState('');
   const [isPunching, setIsPunching] = useState(false);
+  const [attendancePhoto, setAttendancePhoto] = useState(null);
 
   const loadStatus = useCallback(async () => {
     const email = currentUser?.email;
@@ -165,6 +166,11 @@ export const AttendanceActionScreen = ({ navigation }) => {
   );
 
   const handleToggleShiftPunch = async () => {
+    if (!isCheckedIn && !attendancePhoto?.base64) {
+      Alert.alert('Check-In Photo Required', 'Take a photo before checking in.');
+      return;
+    }
+
     if (!gpsState.isInside) {
       Alert.alert(
         'Punch Blocked (Out of Bounds)',
@@ -187,8 +193,10 @@ export const AttendanceActionScreen = ({ navigation }) => {
         userEmail: email,
         latitude: gpsState.userLat,
         longitude: gpsState.userLon,
+        ...(!isCheckedIn ? { photoBase64: attendancePhoto.base64 } : {}),
       });
       setStatus(data);
+      if (!isCheckedIn) setAttendancePhoto(null);
       Alert.alert(
         isCheckedIn ? 'Check-Out Confirmed' : 'Check-In Confirmed',
         isCheckedIn
@@ -339,6 +347,13 @@ export const AttendanceActionScreen = ({ navigation }) => {
                   : '—'}
             </Text>
           </View>
+          {status?.schedule ? (
+            <Text style={[styles.logSub, { marginTop: 6 }]}>
+              Check-in: {status.schedule.checkInWindowStart}–{status.schedule.checkInWindowEnd}
+              {' • '}
+              Check-out: {status.schedule.checkOutWindowStart}–{status.schedule.checkOutWindowEnd}
+            </Text>
+          ) : null}
 
           {isStatusLoading && !status ? (
             <Text style={[styles.logSub, { marginTop: 6 }]}>Syncing attendance…</Text>
@@ -366,6 +381,32 @@ export const AttendanceActionScreen = ({ navigation }) => {
           ) : null}
         </View>
 
+        {!isCheckedIn && !isCompleted ? (
+          <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}>
+            <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
+              Check-In Photo
+            </Text>
+            <Text style={[styles.logSub, { marginBottom: 10 }]}>
+              A photo is required with check-in and can be reviewed by HR with your attendance record.
+            </Text>
+            {attendancePhoto ? (
+              <Image
+                source={{ uri: attendancePhoto.uri }}
+                style={styles.attendancePhoto}
+                resizeMode="cover"
+              />
+            ) : null}
+            <AppButton
+              title={attendancePhoto ? 'Retake Check-In Photo' : 'Take Check-In Photo'}
+              variant="secondary"
+              size="md"
+              icon="camera"
+              fullWidth
+              onPress={() => captureAttendancePhoto(setAttendancePhoto)}
+            />
+          </View>
+        ) : null}
+
         {/* Primary Punch Action Button */}
         <AppButton
           title={
@@ -379,7 +420,12 @@ export const AttendanceActionScreen = ({ navigation }) => {
           size="lg"
           icon={isCompleted ? 'checkmark-circle' : 'time'}
           loading={isPunching}
-          disabled={isStatusLoading || Boolean(statusError) || isCompleted}
+          disabled={
+            isStatusLoading ||
+            Boolean(statusError) ||
+            isCompleted ||
+            (!isCheckedIn && !attendancePhoto?.base64)
+          }
           fullWidth
           style={{ marginBottom: 10 }}
           onPress={handleToggleShiftPunch}
@@ -508,6 +554,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     marginBottom: 10,
+  },
+  attendancePhoto: {
+    width: '100%',
+    height: 190,
+    borderRadius: 10,
+    marginBottom: 10,
+    backgroundColor: '#E2E8F0',
   },
   simButtonsRow: {
     flexDirection: 'row',

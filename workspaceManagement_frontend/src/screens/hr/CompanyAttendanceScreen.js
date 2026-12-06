@@ -5,7 +5,7 @@ import {
   StyleSheet,
   SectionList,
   RefreshControl,
-  Alert,
+  Image,
 } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/useTheme';
@@ -15,10 +15,10 @@ import CardButton from '../../components/common/CardButton';
 import ChipButton from '../../components/common/ChipButton';
 import Icon from '../../components/common/Icon';
 import DatePickerModal from '../../components/common/DatePickerModal';
-import storageService, { STORAGE_KEYS } from '../../services/storageService';
-import { loadLeaves } from '../../services/leaveService';
-import { loadAttendance } from '../../services/attendanceService';
-import { PUNCH_DUTY_ROLES, isWeekday, attendanceTrackingStart, isOnApprovedLeave } from '../../utils/attendanceStats';
+import { fetchCompanyUsersApi } from '../../services/api';
+import { fetchCompanyAttendance, getAttendancePhotoUri } from '../../services/attendanceApi';
+import { fetchHrLeaves } from '../../services/leaveApi';
+import { PUNCH_DUTY_ROLES, isWeekday, isOnApprovedLeave } from '../../utils/attendanceStats';
 
 export const CompanyAttendanceScreen = ({ navigation }) => {
   const { getRolePalette } = useTheme();
@@ -30,40 +30,52 @@ export const CompanyAttendanceScreen = ({ navigation }) => {
   const [selectedStatus, setSelectedStatus] = useState('ALL');
   const [refreshing, setRefreshing] = useState(false);
   const [calendarVisible, setCalendarVisible] = useState(false);
+  const [loadError, setLoadError] = useState('');
 
-  // Punch logs & leaves are NOT in Redux anymore — read them from AsyncStorage
-  // on mount and refresh on focus so approved leave (ON_LEAVE rows) and every
-  // real punch are always up to date. isDataLoaded waits for that first read
-  // so no row is wrongly shown as absent while the data is still loading.
   const [leaves, setLeaves] = useState([]);
   const [logs, setLogs] = useState([]);
+  const [trackingStart, setTrackingStart] = useState(deviceToday);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
-  useEffect(() => {
-    const loadData = async () => {
-      setLeaves(await loadLeaves());
-      setLogs(await loadAttendance());
+  const [users, setUsers] = useState([]);
+  const loadData = useCallback(async () => {
+    setIsDataLoaded(false);
+    if (!currentUser?.email || !currentUser?.companyId) {
+      setLoadError('The HR account is missing its company assignment.');
       setIsDataLoaded(true);
-    };
+      return;
+    }
+    try {
+      setLoadError('');
+      const [attendance, companyLeaves, companyUsers] = await Promise.all([
+        fetchCompanyAttendance(currentUser.email, selectedDate),
+        fetchHrLeaves(currentUser.email),
+        fetchCompanyUsersApi(currentUser.companyId),
+      ]);
+      setLogs(attendance.records);
+      setTrackingStart(attendance.trackingStart || deviceToday);
+      setLeaves(companyLeaves);
+      setUsers(companyUsers);
+    } catch (error) {
+      setLeaves([]);
+      setLogs([]);
+      setUsers([]);
+      setLoadError(error.message || 'Could not load company attendance.');
+    } finally {
+      setIsDataLoaded(true);
+    }
+  }, [currentUser?.email, currentUser?.companyId, selectedDate, deviceToday]);
+
+  useEffect(() => {
     loadData();
     const unsubscribe = navigation.addListener('focus', loadData);
     return () => unsubscribe();
-  }, [navigation]);
+  }, [navigation, loadData]);
 
-  // User roster (for absence synthesis) — same AsyncStorage source as payroll
-  const [users, setUsers] = useState([]);
-  useEffect(() => {
-    (async () => {
-      const storedUsers = await storageService.getItem(STORAGE_KEYS.USERS, []);
-      setUsers(storedUsers);
-    })();
-  }, []);
-
-  const onRefresh = useCallback(() => {
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 700);
-  }, []);
+    await loadData();
+    setRefreshing(false);
+  }, [loadData]);
 
   const shiftDate = (dateStr, days) => {
     const [y, m, d] = dateStr.split('-').map(Number);
@@ -92,7 +104,6 @@ export const CompanyAttendanceScreen = ({ navigation }) => {
     const synth = [];
     // Absences only count from the day tracking began (first-ever log; today
     // if none) — earlier dates were not tracked and are never marked absent.
-    const trackingStart = attendanceTrackingStart(logs, deviceToday);
     if (selectedDate >= trackingStart && selectedDate <= deviceToday && isWeekday(selectedDate)) {
       users
         .filter(
@@ -117,7 +128,7 @@ export const CompanyAttendanceScreen = ({ navigation }) => {
         });
     }
     return [...real, ...synth];
-  }, [logs, users, leaves, selectedDate, deviceToday, currentUser]);
+  }, [logs, users, leaves, selectedDate, deviceToday, trackingStart, currentUser]);
 
   const presentList = useMemo(
     () => dateLogs.filter((l) => l.status === 'PRESENT' || l.statusCategory === 'PRESENT & VERIFIED'),
@@ -185,14 +196,6 @@ export const CompanyAttendanceScreen = ({ navigation }) => {
     }
     return selectedDate;
   }, [selectedDate, deviceToday]);
-
-  const handleAuditDayLog = () => {
-    Alert.alert(
-      'Audit Day Log Verified',
-      `All attendance punch records for ${selectedDate} have been validated against the 200m geofence perimeter.`,
-      [{ text: 'OK' }]
-    );
-  };
 
   const renderItem = ({ item }) => (
     <View style={[styles.logCard, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}>
@@ -262,11 +265,23 @@ export const CompanyAttendanceScreen = ({ navigation }) => {
           <Text style={[styles.noteText, { color: '#DC2626' }]}>Reason: {item.absenceReason}</Text>
         </View>
       )}
+      {item.checkInPhotoId ? (
+        <Image
+          source={{
+            uri: getAttendancePhotoUri(item.checkInPhotoId, currentUser?.email || ''),
+          }}
+          style={styles.attendancePhoto}
+          resizeMode="cover"
+          accessibilityLabel={`${item.userName}'s check-in photo`}
+        />
+      ) : item.status === 'PRESENT' ? (
+        <Text style={[styles.photoUnavailable, { color: palette.textSecondary }]}>
+          No check-in photo was saved for this record.
+        </Text>
+      ) : null}
     </View>
   );
 
-  // Wait for the first AsyncStorage read so no row flashes as ABSENT before
-  // approved leave is known.
   if (!isDataLoaded) {
     return <View style={[styles.container, { backgroundColor: palette.background }]} />;
   }
@@ -344,6 +359,13 @@ export const CompanyAttendanceScreen = ({ navigation }) => {
         onSelectDate={(newDate) => setSelectedDate(newDate)}
       />
 
+      {loadError ? (
+        <View style={styles.loadError}>
+          <Text style={styles.loadErrorText}>{loadError}</Text>
+          <AppButton title="Retry" variant="secondary" size="xs" onPress={loadData} />
+        </View>
+      ) : null}
+
       {/* Syllabus Requirement: SectionList with sticky section headers */}
       <SectionList
         sections={sections}
@@ -375,7 +397,7 @@ export const CompanyAttendanceScreen = ({ navigation }) => {
           <View style={[styles.footerCard, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}>
             <Icon name="checkmark-circle" size={16} color="#16A34A" />
             <Text style={[styles.footerCardText, { color: palette.textPrimary }]}>
-              Total Displayed: {dateLogs.length} Records • ALL RECORDS SYNCED
+              Total Displayed: {dateLogs.length} Records • {loadError ? 'SYNC FAILED' : 'ALL RECORDS SYNCED'}
             </Text>
           </View>
         }
@@ -384,13 +406,15 @@ export const CompanyAttendanceScreen = ({ navigation }) => {
       {/* Bottom Batch Bar */}
       <View style={[styles.bottomBar, { backgroundColor: palette.surface, borderTopColor: palette.cardBorder }]}>
         <AppButton
-          title="Audit Day Log"
+          title="Sync Attendance Log"
           variant="primary"
           size="md"
-          icon="shield-checkmark"
+          icon="refresh"
           style={styles.batchBtn}
           textStyle={styles.batchBtnText}
-          onPress={handleAuditDayLog}
+          loading={refreshing}
+          disabled={refreshing}
+          onPress={onRefresh}
         />
       </View>
     </View>
@@ -474,6 +498,32 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 12,
     marginBottom: 10,
+  },
+  attendancePhoto: {
+    width: '100%',
+    height: 190,
+    borderRadius: 8,
+    marginTop: 10,
+    backgroundColor: '#E2E8F0',
+  },
+  photoUnavailable: {
+    fontSize: 11,
+    marginTop: 8,
+  },
+  loadError: {
+    marginHorizontal: 16,
+    padding: 10,
+    borderRadius: 8,
+    backgroundColor: '#FEE2E2',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  loadErrorText: {
+    flex: 1,
+    color: '#B91C1C',
+    fontSize: 12,
   },
   logTopRow: {
     flexDirection: 'row',

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -11,11 +11,11 @@ import { useTheme } from '../../hooks/useTheme';
 import HeaderBar from '../../components/common/HeaderBar';
 import AppButton from '../../components/common/AppButton';
 import Icon from '../../components/common/Icon';
-import storageService, { STORAGE_KEYS } from '../../services/storageService';
-import { loadTickets } from '../../services/ticketService';
-import { loadLeaves, approveLeave, rejectLeave } from '../../services/leaveService';
-import { loadAttendance } from '../../services/attendanceService';
-import { loadSalaryConfig } from '../../services/salaryService';
+import { fetchHrTickets } from '../../services/ticketApi';
+import { fetchHrLeaves, reviewLeaveRequest } from '../../services/leaveApi';
+import { fetchCompanyAttendance } from '../../services/attendanceApi';
+import { fetchCompanyUsersApi } from '../../services/api';
+import { fetchSalaryConfigApi } from '../../services/salaryApi';
 import { PUNCH_DUTY_ROLES, isWeekday } from '../../utils/attendanceStats';
 
 export const HRDashboardScreen = ({ navigation }) => {
@@ -23,36 +23,51 @@ export const HRDashboardScreen = ({ navigation }) => {
   const palette = getRolePalette('HR');
   const { currentUser } = useAuth();
 
-  // Tickets, leaves, punch logs & the salary policy live in AsyncStorage —
-  // load on demand (mount + focus) so the KPIs, leave requests card, policy
-  // card and recent activity always match the stored state.
   const [tickets, setTickets] = useState([]);
   const [leaves, setLeaves] = useState([]);
   const [logs, setLogs] = useState([]);
   const [salaryConfig, setSalaryConfig] = useState({});
+  const [users, setUsers] = useState([]);
+  const todayStr = new Date().toISOString().split('T')[0]; // to ahve UTC time
+  const [trackingStart, setTrackingStart] = useState(todayStr);
+  const [loadError, setLoadError] = useState('');
+  const load = useCallback(async () => {
+    if (!currentUser?.email || !currentUser?.companyId) {
+      setLoadError('The HR account is missing its company assignment.');
+      return;
+    }
+
+    try {
+      setLoadError('');
+      const [nextTickets, nextLeaves, attendance, companyUsers, salary] =
+        await Promise.all([
+          fetchHrTickets(currentUser.email),
+          fetchHrLeaves(currentUser.email),
+          fetchCompanyAttendance(currentUser.email, todayStr),
+          fetchCompanyUsersApi(currentUser.companyId),
+          fetchSalaryConfigApi(currentUser.email),
+        ]);
+      setTickets(nextTickets);
+      setLeaves(nextLeaves);
+      setLogs(attendance.records);
+      setTrackingStart(attendance.trackingStart || todayStr);
+      setUsers(companyUsers);
+      setSalaryConfig(salary?.companyWide || {});
+    } catch (error) {
+      setTickets([]);
+      setLeaves([]);
+      setLogs([]);
+      setUsers([]);
+      setSalaryConfig({});
+      setLoadError(error.message || 'Could not load HR dashboard data.');
+    }
+  }, [currentUser?.email, currentUser?.companyId, todayStr]);
+
   useEffect(() => {
-    const load = async () => {
-      setTickets(await loadTickets());
-      setLeaves(await loadLeaves());
-      setLogs(await loadAttendance());
-      const storedSalary = await loadSalaryConfig();
-      setSalaryConfig(storedSalary.companyWide);
-    };
     load();
     const unsubscribe = navigation.addListener('focus', load);
     return () => unsubscribe();
-  }, [navigation]);   //yhn iski wese khas zaroorat nhi is navigation dependency ki
- 
-  // User roster for today's expected headcount (absence derivation)
-  const [users, setUsers] = useState([]);
-  useEffect(() => {
-    (async () => {
-      const storedUsers = await storageService.getItem(STORAGE_KEYS.USERS, []);
-      setUsers(storedUsers);
-    })();
-  }, []);
-
-  const todayStr = new Date().toISOString().split('T')[0]; // to ahve UTC time
+  }, [navigation, load]);
 
   // Staff-only KPIs — the logged-in HR's own punches/leaves are never counted
   const todaysLogs = logs.filter((l) => l.date === todayStr && l.userId !== currentUser?.id);
@@ -72,7 +87,7 @@ export const HRDashboardScreen = ({ navigation }) => {
       l.endDate >= todayStr
   ).length;
   // Unexcused = on punch duty today, no check-in, not on approved leave
-  const unexcusedCount = isWeekday(todayStr)
+  const unexcusedCount = todayStr >= trackingStart && isWeekday(todayStr)
     ? users.filter(
         (u) =>
           u.isActive !== false &&
@@ -103,18 +118,38 @@ export const HRDashboardScreen = ({ navigation }) => {
   ).length;
   const recentTickets = tickets.slice(0, 4);
 
-  // HR decides on an employee leave request — same approve/reject logic the
-  // old Redux actions had, now saved to AsyncStorage and reflected locally.
   const handleHrApprove = async (leave) => {
-    const next = await approveLeave({ leaveId: leave.id, comment: 'Approved by HR' });
-    setLeaves(next);
-    Alert.alert('Leave Approved', `${leave.userName}'s leave request approved.`);
+    try {
+      const updated = await reviewLeaveRequest({
+        leaveId: leave.id,
+        hrEmail: currentUser.email,
+        status: 'APPROVED',
+        comment: 'Approved by HR',
+      });
+      setLeaves((previous) =>
+        previous.map((item) => (item.id === leave.id ? updated : item))
+      );
+      Alert.alert('Leave Approved', `${leave.userName}'s leave request approved.`);
+    } catch (error) {
+      Alert.alert('Leave Update Failed', error.message || 'Could not approve this request.');
+    }
   };
 
   const handleHrReject = async (leave) => {
-    const next = await rejectLeave({ leaveId: leave.id, comment: 'Rejected by HR' });
-    setLeaves(next);
-    Alert.alert('Leave Rejected', `${leave.userName}'s leave request rejected.`);
+    try {
+      const updated = await reviewLeaveRequest({
+        leaveId: leave.id,
+        hrEmail: currentUser.email,
+        status: 'REJECTED',
+        comment: 'Rejected by HR',
+      });
+      setLeaves((previous) =>
+        previous.map((item) => (item.id === leave.id ? updated : item))
+      );
+      Alert.alert('Leave Rejected', `${leave.userName}'s leave request rejected.`);
+    } catch (error) {
+      Alert.alert('Leave Update Failed', error.message || 'Could not reject this request.');
+    }
   };
 
   const pad = (n) => String(n).padStart(2, '0');
@@ -128,6 +163,10 @@ export const HRDashboardScreen = ({ navigation }) => {
       />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {loadError ? (
+          <Text style={styles.loadError}>{loadError}</Text>
+        ) : null}
+
         {/* Today's Attendance 2x2 KPI Grid */}
         <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>
           Today&apos;s Attendance Overview

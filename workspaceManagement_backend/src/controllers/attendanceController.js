@@ -30,8 +30,15 @@ const requireAttendanceConfig = (company) => {
     throw new HttpError(409, 'Attendance geofence is not configured for this company');
   }
 
-  if (!company.start_time || !company.end_time) {
-    throw new HttpError(409, 'Shift schedule is not configured for this company');
+  if (
+    !company.start_time ||
+    !company.end_time ||
+    !company.checkin_window_start ||
+    !company.checkin_window_end ||
+    !company.checkout_window_start ||
+    !company.checkout_window_end
+  ) {
+    throw new HttpError(409, 'Shift and attendance windows are not configured for this company');
   }
 };
 
@@ -47,7 +54,14 @@ const buildPayload = (company, todayLog, logs) => ({
   },
   schedule:
     company.start_time && company.end_time
-      ? { startTime: company.start_time, endTime: company.end_time }
+      ? {
+          startTime: company.start_time,
+          endTime: company.end_time,
+          checkInWindowStart: company.checkin_window_start,
+          checkInWindowEnd: company.checkin_window_end,
+          checkOutWindowStart: company.checkout_window_start,
+          checkOutWindowEnd: company.checkout_window_end,
+        }
       : null,
   today: todayLog
     ? {
@@ -105,6 +119,10 @@ const getStatus = async (req, res) => {
 
 const checkIn = async (req, res) => {
   const { email, company, distance } = await validatePunchContext(req.body);
+  const { photoBase64 } = req.body || {};
+  if (typeof photoBase64 !== 'string' || !photoBase64) {
+    throw new HttpError(400, 'A check-in photo is required');
+  }
   const { today, nowTime } = await attendanceService.getDbNow();
   const punches = await attendanceService.getPunchesForDate(email, today);
 
@@ -112,10 +130,10 @@ const checkIn = async (req, res) => {
     throw new HttpError(409, 'You have already checked in today.');
   }
 
-  if (nowTime > company.start_time) {
+  if (nowTime < company.checkin_window_start || nowTime > company.checkin_window_end) {
     throw new HttpError(
       400,
-      `Check-in is closed for today. Your shift starts at ${company.start_time}.`
+      `Check-in is only available from ${company.checkin_window_start} to ${company.checkin_window_end}.`
     );
   }
 
@@ -123,6 +141,7 @@ const checkIn = async (req, res) => {
     userEmail: email,
     isCheckIn: true,
     distanceMeters: distance,
+    photoBase64,
   });
 
   res.status(201).json({ data: await buildCurrentPayload(email, company) });
@@ -143,10 +162,13 @@ const checkOut = async (req, res) => {
     throw new HttpError(409, 'You have already checked out today.');
   }
 
-  if (nowTime < company.end_time) {
+  if (
+    nowTime < company.checkout_window_start ||
+    nowTime > company.checkout_window_end
+  ) {
     throw new HttpError(
       400,
-      `Check-out is not open yet. Your shift ends at ${company.end_time}.`
+      `Check-out is only available from ${company.checkout_window_start} to ${company.checkout_window_end}.`
     );
   }
 
@@ -159,4 +181,60 @@ const checkOut = async (req, res) => {
   res.status(201).json({ data: await buildCurrentPayload(email, company) });
 };
 
-module.exports = { listMyAttendance, getStatus, checkIn, checkOut };
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const isValidDateOnly = (value) => {
+  if (typeof value !== 'string' || !DATE_ONLY_RE.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+};
+
+const loadHrContext = async (rawEmail) => {
+  const email = normalizeEmail(rawEmail);
+  if (!email) throw new HttpError(400, 'hrEmail is required');
+
+  const user = await attendanceService.findUserByEmail(email);
+  if (!user) throw new HttpError(404, `No user found with email ${email}`);
+  if (!user.is_active) throw new HttpError(403, 'This account is deactivated');
+  if (user.role !== 'HR') throw new HttpError(403, 'HR access is required');
+
+  return user;
+};
+
+const listCompanyAttendance = async (req, res) => {
+  const hr = await loadHrContext(req.query.hrEmail);
+  const date = req.query.date;
+  const startDate = req.query.startDate || date;
+  const endDate = req.query.endDate || date;
+
+  if (!isValidDateOnly(startDate) || !isValidDateOnly(endDate) || startDate > endDate) {
+    throw new HttpError(400, 'A valid date or date range is required');
+  }
+
+  const result = await attendanceService.getCompanyAttendance(
+    hr.company_id,
+    startDate,
+    endDate
+  );
+  res.json({ data: result.records, trackingStart: result.trackingStart });
+};
+
+const getAttendancePhoto = async (req, res) => {
+  const hr = await loadHrContext(req.query.hrEmail);
+  const photo = await attendanceService.getAttendancePhoto(req.params.attendanceId);
+  if (!photo || photo.companyId !== hr.company_id) {
+    throw new HttpError(404, 'Attendance photo not found');
+  }
+
+  res.type(photo.contentType);
+  res.set('Cache-Control', 'private, no-store');
+  res.sendFile(photo.filePath);
+};
+
+module.exports = {
+  listMyAttendance,
+  getStatus,
+  checkIn,
+  checkOut,
+  listCompanyAttendance,
+  getAttendancePhoto,
+};

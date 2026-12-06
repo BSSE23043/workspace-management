@@ -40,28 +40,47 @@ export const CompanyProfileScreen = ({ navigation }) => {
   const [mainCampus, setMainCampus] = useState('');
   const [timezone, setTimezone] = useState('');
   const [workingDays, setWorkingDays] = useState(['M', 'T1', 'W', 'T2', 'F']);
+  const [shiftStartTime, setShiftStartTime] = useState('09:00');
+  const [shiftEndTime, setShiftEndTime] = useState('17:00');
+  const [checkInWindowStart, setCheckInWindowStart] = useState('09:00');
+  const [checkInWindowEnd, setCheckInWindowEnd] = useState('10:00');
+  const [checkOutWindowStart, setCheckOutWindowStart] = useState('17:00');
+  const [checkOutWindowEnd, setCheckOutWindowEnd] = useState('18:00');
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
   const [radius, setRadius] = useState('');
 
   const [workingDaysPerMonth, setWorkingDaysPerMonth] = useState('22');
   const [absenceDeduction, setAbsenceDeduction] = useState('5000');
+  const [isProfileLoaded, setIsProfileLoaded] = useState(false);
 
   // Load the company profile from the MySQL backend once on mount
   useEffect(() => {
+    setIsProfileLoaded(false);
     (async () => {
-      const company = await loadCompanyProfile(currentUser?.companyId);
-      setName(company.name || '');
-      setMainCampus(company.mainCampus || '');
-      setTimezone(company.timezone || '');
-      if (Array.isArray(company.workingDays) && company.workingDays.length > 0) {
-        setWorkingDays(company.workingDays);
+      try {
+        const company = await loadCompanyProfile(currentUser?.companyId);
+        setName(company.name || '');
+        setMainCampus(company.mainCampus || '');
+        setTimezone(company.timezone || '');
+        if (Array.isArray(company.workingDays) && company.workingDays.length > 0) {
+          setWorkingDays(company.workingDays);
+        }
+        setLatitude(String(company.latitude));
+        setLongitude(String(company.longitude));
+        setRadius(String(company.geofenceRadiusMeters));
+        setWorkingDaysPerMonth(String(company.standardWorkingDaysPerMonth || 22));
+        setAbsenceDeduction(String(company.defaultAbsenceDeduction || 5000));
+        setShiftStartTime(company.shiftStartTime || '09:00');
+        setShiftEndTime(company.shiftEndTime || '17:00');
+        setCheckInWindowStart(company.checkInWindowStart || '09:00');
+        setCheckInWindowEnd(company.checkInWindowEnd || '10:00');
+        setCheckOutWindowStart(company.checkOutWindowStart || '17:00');
+        setCheckOutWindowEnd(company.checkOutWindowEnd || '18:00');
+        setIsProfileLoaded(true);
+      } catch (error) {
+        Alert.alert('Profile Load Failed', error.message || 'Could not load company settings.');
       }
-      setLatitude(String(company.latitude));
-      setLongitude(String(company.longitude));
-      setRadius(String(company.geofenceRadiusMeters));
-      setWorkingDaysPerMonth(String(company.standardWorkingDaysPerMonth || 22));
-      setAbsenceDeduction(String(company.defaultAbsenceDeduction || 5000));
     })();
   }, [currentUser?.companyId]);
 
@@ -74,6 +93,11 @@ export const CompanyProfileScreen = ({ navigation }) => {
   };
 
   const handleSave = async () => {
+    if (!isProfileLoaded) {
+      Alert.alert('Profile Not Loaded', 'Load company settings before saving changes.');
+      return;
+    }
+
     const payload = {
       name: name.trim(),
       mainCampus: mainCampus.trim(),
@@ -84,6 +108,12 @@ export const CompanyProfileScreen = ({ navigation }) => {
       geofenceRadiusMeters: parseInt(radius, 10) || 200,
       standardWorkingDaysPerMonth: parseInt(workingDaysPerMonth, 10) || 22,
       defaultAbsenceDeduction: parseInt(absenceDeduction, 10) || 5000,
+      shiftStartTime,
+      shiftEndTime,
+      checkInWindowStart,
+      checkInWindowEnd,
+      checkOutWindowStart,
+      checkOutWindowEnd,
     };
     try {
       await saveCompanyProfile(currentUser?.companyId, payload);
@@ -149,6 +179,70 @@ export const CompanyProfileScreen = ({ navigation }) => {
                 />
               );
             })}
+          </View>
+
+          <Text style={[styles.inputLabel, { color: palette.textPrimary, marginTop: 16 }]}>
+            Shift and Attendance Punch Windows (24-hour time)
+          </Text>
+          <View style={styles.coordsRow}>
+            <View style={{ flex: 1, marginRight: 8 }}>
+              <AppInput
+                label="Shift Start (HH:mm)"
+                value={shiftStartTime}
+                onChangeText={setShiftStartTime}
+                placeholder="09:00"
+                maxLength={5}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <AppInput
+                label="Shift End (HH:mm)"
+                value={shiftEndTime}
+                onChangeText={setShiftEndTime}
+                placeholder="17:00"
+                maxLength={5}
+              />
+            </View>
+          </View>
+          <View style={styles.coordsRow}>
+            <View style={{ flex: 1, marginRight: 8 }}>
+              <AppInput
+                label="Check-In Opens"
+                value={checkInWindowStart}
+                onChangeText={setCheckInWindowStart}
+                placeholder="09:00"
+                maxLength={5}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <AppInput
+                label="Check-In Closes"
+                value={checkInWindowEnd}
+                onChangeText={setCheckInWindowEnd}
+                placeholder="10:00"
+                maxLength={5}
+              />
+            </View>
+          </View>
+          <View style={styles.coordsRow}>
+            <View style={{ flex: 1, marginRight: 8 }}>
+              <AppInput
+                label="Check-Out Opens"
+                value={checkOutWindowStart}
+                onChangeText={setCheckOutWindowStart}
+                placeholder="17:00"
+                maxLength={5}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <AppInput
+                label="Check-Out Closes"
+                value={checkOutWindowEnd}
+                onChangeText={setCheckOutWindowEnd}
+                placeholder="18:00"
+                maxLength={5}
+              />
+            </View>
           </View>
         </View>
 
@@ -362,6 +456,7 @@ export const CompanyProfileScreen = ({ navigation }) => {
           size="lg"
           fullWidth
           onPress={handleSave}
+          disabled={!isProfileLoaded}
         />
       </ScrollView>
     </View>

@@ -23,3 +23,6 @@ Thumbs.db
 # caches
 .eslintcache
 *.tsbuildinfo
+
+# Employee attendance photos are private server uploads
+/workspaceManagement_backend/uploads/attendance/

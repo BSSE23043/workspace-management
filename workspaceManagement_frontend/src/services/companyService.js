@@ -10,16 +10,11 @@ export const loadCompanyProfile = async (companyId) => {
   if (!companyId) {
     return { ...SEED_COMPANY };
   }
-  try {
-    const company = await fetchCompanyProfileApi(companyId);
-    return {
-      ...SEED_COMPANY,
-      ...(company || {}),
-    };
-  } catch (err) {
-    console.warn('[companyService.loadCompanyProfile] Error:', err);
-    return { ...SEED_COMPANY };
-  }
+  const company = await fetchCompanyProfileApi(companyId);
+  return {
+    ...SEED_COMPANY,
+    ...(company || {}),
+  };
 };
 
 export const saveCompanyProfile = async (companyId, payload) => {
