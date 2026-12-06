@@ -2,6 +2,7 @@ USE workspace_management;
 
 SET @schema_name = DATABASE();
 
+-- Check-in photo uploads use photo_path; multipart selfie uploads use selfie_path.
 SET @has_checkin_start = (
   SELECT COUNT(*) FROM information_schema.columns
    WHERE table_schema = @schema_name AND table_name = 'schedule'
@@ -69,6 +70,18 @@ SET @has_photo_path = (
 );
 SET @sql = IF(@has_photo_path = 0,
   'ALTER TABLE attendance_logs ADD COLUMN photo_path VARCHAR(255) NULL COMMENT ''Server-side check-in photo filename''',
+  'SELECT 1');
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @has_selfie_path = (
+  SELECT COUNT(*) FROM information_schema.columns
+   WHERE table_schema = @schema_name AND table_name = 'attendance_logs'
+     AND column_name = 'selfie_path'
+);
+SET @sql = IF(@has_selfie_path = 0,
+  'ALTER TABLE attendance_logs ADD COLUMN selfie_path VARCHAR(500) NULL COMMENT ''Server-stored path to the selfie image captured at punch''',
   'SELECT 1');
 PREPARE stmt FROM @sql;
 EXECUTE stmt;

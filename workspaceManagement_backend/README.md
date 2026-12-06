@@ -154,12 +154,14 @@ Existing databases must also run the manager and HR upgrades after the base
 schema has been installed:
 
 ```powershell
-Get-Content -Raw 'src\manager\manager_upgrade.sql' | & 'C:\xampp\mysql\bin\mysql.exe' -u root
+Get-Content -Raw 'src\schema\manager_upgrade.sql' | & 'C:\xampp\mysql\bin\mysql.exe' -u root
 Get-Content -Raw 'src\schema\hr_attendance_upgrade.sql' | & 'C:\xampp\mysql\bin\mysql.exe' -u root
 ```
 
-The HR upgrade adds the configurable punch windows, check-in photo path, and
-leave-review metadata. Attendance photos are stored in
+The HR upgrade is idempotent and adds configurable punch windows, both
+attendance photo paths, and leave-review metadata. Run it on existing
+databases after updating the backend; do not re-import `wms_schema.sql` over
+existing data. Attendance photos are stored in
 `workspaceManagement_backend/uploads/attendance`; only generated filenames
 are stored in MySQL. Check-in requires a JPEG or PNG image up to 5 MB.
 
