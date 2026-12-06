@@ -7,18 +7,23 @@ import {
   Alert,
   PermissionsAndroid,
   Platform,
+  Image,
 } from 'react-native';
 import Geolocation from '@react-native-community/geolocation';
 import { WebView } from 'react-native-webview';
+import { launchCamera } from 'react-native-image-picker';
 import {
   fetchAttendanceStatus,
   checkInToShift,
   checkOutOfShift,
+  checkInToShiftWithSelfie,
+  checkOutOfShiftWithSelfie,
 } from '../../services/attendanceApi';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/useTheme';
 import HeaderBar from '../../components/common/HeaderBar';
 import AppButton from '../../components/common/AppButton';
+import AppInput from '../../components/common/AppInput';
 import Icon from '../../components/common/Icon';
 import { calculateHaversineDistance } from '../../utils/geofence';
 
@@ -45,6 +50,53 @@ const getCurrentPosition = () =>
       timeout: 15000,
       maximumAge: 0,
     });
+  });
+
+const requestCameraPermission = async () => {
+  if (Platform.OS !== 'android') {
+    return true;
+  }
+
+  const result = await PermissionsAndroid.request(
+    PermissionsAndroid.PERMISSIONS.CAMERA,
+    {
+      title: 'Camera Permission',
+      message: 'Workspace Management needs access to your camera to capture a selfie for attendance verification.',
+      buttonNeutral: 'Ask Me Later',
+      buttonNegative: 'Cancel',
+      buttonPositive: 'OK',
+    }
+  );
+  return result === PermissionsAndroid.RESULTS.GRANTED;
+};
+
+const captureSelfie = () =>
+  new Promise((resolve, reject) => {
+    launchCamera(
+      {
+        mediaType: 'photo',
+        cameraType: 'front',
+        includeBase64: false,
+        maxWidth: 1200,
+        maxHeight: 1200,
+      },
+      (response) => {
+        if (response.didCancel) {
+          resolve({ cancelled: true });
+          return;
+        }
+        if (response.errorCode) {
+          reject(new Error(response.errorMessage || 'Unable to open camera.'));
+          return;
+        }
+        const asset = response.assets && response.assets[0];
+        if (asset && asset.uri) {
+          resolve({ cancelled: false, uri: asset.uri });
+        } else {
+          reject(new Error('No image returned from camera.'));
+        }
+      }
+    );
   });
 
 const buildMapHtml = ({
@@ -356,6 +408,37 @@ export const AttendanceActionScreen = ({ navigation }) => {
   const [mapSize, setMapSize] = useState(null);
   const [isPageScrollEnabled, setIsPageScrollEnabled] = useState(true);
 
+  // Selfie capture flow state:
+  // 'none'    -> normal punch UI
+  // 'prompt'  -> show selfie prompt (take selfie or cancel)
+  // 'preview' -> show captured selfie preview (replace / mark attendance / cancel)
+  const [selfieStep, setSelfieStep] = useState('none');
+  const [selfieUri, setSelfieUri] = useState(null);
+
+  // Manual location override (development/testing only — bypasses emulator GPS)
+  const [manualLat, setManualLat] = useState('31.5204');
+  const [manualLng, setManualLng] = useState('74.3587');
+  const [showManualOverride, setShowManualOverride] = useState(false);
+
+  const setManualLocation = () => {
+    const lat = Number(manualLat);
+    const lng = Number(manualLng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      Alert.alert('Invalid Location', 'Please enter valid latitude and longitude.');
+      return;
+    }
+    dispatch({
+      type: 'SET_LOCATION',
+      payload: {
+        latitude: lat,
+        longitude: lng,
+        accuracy: 5,
+      },
+    });
+    setShowManualOverride(false);
+    Alert.alert('Location Set', `Manual location set: ${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+  };
+
   const handleMapMessage = useCallback((event) => {
     const message = event.nativeEvent.data;
     if (message === 'map-touch-start') {
@@ -396,16 +479,20 @@ export const AttendanceActionScreen = ({ navigation }) => {
   }, [currentUser?.email]);
 
   const refreshLocation = useCallback(async () => {
+    console.log("refreshLocation ran");
+
     dispatch({ type: 'SET_LOCATION_REQUESTING' });
 
     try {
       const granted = await requestLocationPermission();
+      console.log("value of granted: " + granted);
       if (!granted) {
         dispatch({
           type: 'SET_LOCATION_ERROR',
           payload:
             'Precise location permission is required to mark attendance. Allow precise location access in your device settings.',
         });
+
         return false;
       }
 
@@ -513,6 +600,60 @@ export const AttendanceActionScreen = ({ navigation }) => {
       return;
     }
 
+    // Inside the geofence: enter the selfie capture flow instead of punching directly.
+    setSelfieStep('prompt');
+  };
+
+  const handleSelfiePromptCancel = () => {
+    setSelfieStep('none');
+    setSelfieUri(null);
+  };
+
+  const handleTakeSelfie = async () => {
+    const granted = await requestCameraPermission();
+    if (!granted) {
+      Alert.alert(
+        'Camera Permission Required',
+        'Camera access is required to capture a selfie for attendance verification. Please grant camera permission in your device settings and try again.'
+      );
+      return;
+    }
+
+    try {
+      const result = await captureSelfie();
+      if (result.cancelled) {
+        return;
+      }
+      setSelfieUri(result.uri);
+      setSelfieStep('preview');
+    } catch (error) {
+      Alert.alert('Camera Error', error.message || 'Unable to capture selfie.');
+    }
+  };
+
+  const handleReplaceSelfie = async () => {
+    try {
+      const result = await captureSelfie();
+      if (result.cancelled) {
+        return;
+      }
+      setSelfieUri(result.uri);
+    } catch (error) {
+      Alert.alert('Camera Error', error.message || 'Unable to capture selfie.');
+    }
+  };
+
+  const handleCancelPreview = () => {
+    setSelfieStep('prompt');
+    setSelfieUri(null);
+  };
+
+  const handleMarkAttendance = async () => {
+    if (!selfieUri) {
+      Alert.alert('Selfie Required', 'Please capture a selfie before marking attendance.');
+      return;
+    }
+
     const email = currentUser?.email;
     if (!email) {
       Alert.alert('Punch Failed', 'Your account is missing an email address.');
@@ -521,18 +662,21 @@ export const AttendanceActionScreen = ({ navigation }) => {
 
     setIsPunching(true);
     try {
-      const punch = isCheckedIn ? checkOutOfShift : checkInToShift;
+      const punch = isCheckedIn ? checkOutOfShiftWithSelfie : checkInToShiftWithSelfie;
       const data = await punch({
         userEmail: email,
         latitude: gpsState.userLat,
         longitude: gpsState.userLon,
+        selfieUri,
       });
       setStatus(data);
+      setSelfieStep('none');
+      setSelfieUri(null);
       Alert.alert(
         isCheckedIn ? 'Check-Out Confirmed' : 'Check-In Confirmed',
         isCheckedIn
-          ? 'You have successfully punched out of your current shift.'
-          : `You have successfully punched in within the ${gpsState.allowedRadius}m geofence.`
+          ? 'You have successfully punched out with selfie verification.'
+          : `You have successfully punched in with selfie verification within the ${gpsState.allowedRadius}m geofence.`
       );
     } catch (error) {
       Alert.alert(
@@ -733,6 +877,135 @@ export const AttendanceActionScreen = ({ navigation }) => {
           }}
         />
 
+        {/* Manual Location Override (dev/testing only) */}
+        <AppButton
+          title={showManualOverride ? 'Hide Manual Location' : 'Set Manual Location'}
+          variant="outline"
+          size="md"
+          icon="location"
+          fullWidth
+          style={{ marginBottom: 10 }}
+          onPress={() => setShowManualOverride(!showManualOverride)}
+        />
+        {showManualOverride && (
+          <View style={styles.manualOverrideCard}>
+            <Text style={styles.manualOverrideTitle}>Manual Location Override</Text>
+            <View style={styles.manualOverrideRow}>
+              <Text style={styles.manualOverrideLabel}>Latitude:</Text>
+              <AppInput
+                value={manualLat}
+                onChangeText={setManualLat}
+                keyboardType="numeric"
+                placeholder="31.5204"
+                style={{ flex: 1 }}
+              />
+            </View>
+            <View style={styles.manualOverrideRow}>
+              <Text style={styles.manualOverrideLabel}>Longitude:</Text>
+              <AppInput
+                value={manualLng}
+                onChangeText={setManualLng}
+                keyboardType="numeric"
+                placeholder="74.3587"
+                style={{ flex: 1 }}
+              />
+            </View>
+            <AppButton
+              title="Apply Location"
+              variant="primary"
+              size="md"
+              icon="checkmark-circle"
+              onPress={setManualLocation}
+              fullWidth
+              style={{ marginTop: 10 }}
+            />
+          </View>
+        )}
+
+        {/* Selfie Prompt Overlay — shown when inside geofence, awaiting selfie decision */}
+        {selfieStep === 'prompt' && (
+          <View style={styles.selfieOverlay}>
+            <View style={styles.selfieCard}>
+              <Icon name="camera" size={32} color={palette.primary} />
+              <Text style={styles.selfieTitle}>Take a Selfie</Text>
+              <Text style={styles.selfieMessage}>
+                You are within the office geofence. Please capture a selfie to verify your presence before marking attendance.
+              </Text>
+              <View style={styles.selfieButtonRow}>
+                <AppButton
+                  title="Cancel"
+                  variant="secondary"
+                  size="md"
+                  icon="x"
+                  onPress={handleSelfiePromptCancel}
+                  fullWidth={false}
+                  style={{ flex: 1, marginRight: 8 }}
+                />
+                <AppButton
+                  title="Take Selfie"
+                  variant="primary"
+                  size="md"
+                  icon="camera"
+                  onPress={handleTakeSelfie}
+                  fullWidth={false}
+                  style={{ flex: 1, marginLeft: 8 }}
+                />
+              </View>
+            </View>
+          </View>
+        )}
+
+        {/* Selfie Preview Overlay — shown after capturing a selfie, before final punch */}
+        {selfieStep === 'preview' && (
+          <View style={styles.selfieOverlay}>
+            <View style={styles.selfieCard}>
+              <Icon name="camera" size={32} color={palette.primary} />
+              <Text style={styles.selfieTitle}>Your Selfie</Text>
+              <Text style={styles.selfieMessage}>
+                Review your selfie. You can replace it or proceed to mark attendance.
+              </Text>
+              <View style={styles.selfiePreviewContainer}>
+                {selfieUri && (
+                  <Image
+                    source={{ uri: selfieUri }}
+                    style={styles.selfiePreviewImage}
+                  />
+                )}
+              </View>
+              <View style={styles.selfieButtonRow}>
+                <AppButton
+                  title="Cancel"
+                  variant="secondary"
+                  size="md"
+                  icon="x"
+                  onPress={handleCancelPreview}
+                  fullWidth={false}
+                  style={{ flex: 1, marginRight: 8 }}
+                />
+                <AppButton
+                  title="Replace"
+                  variant="outline"
+                  size="md"
+                  icon="refresh"
+                  onPress={handleReplaceSelfie}
+                  fullWidth={false}
+                  style={{ flex: 1, marginHorizontal: 4 }}
+                />
+                <AppButton
+                  title="Mark Attendance"
+                  variant="success"
+                  size="md"
+                  icon="checkmark-circle"
+                  loading={isPunching}
+                  onPress={handleMarkAttendance}
+                  fullWidth={false}
+                  style={{ flex: 1, marginHorizontal: 4 }}
+                />
+              </View>
+            </View>
+          </View>
+        )}
+
         {/* Recent Punch Logs — real punches from the backend */}
         <Text style={[styles.sectionHeading, { color: palette.textPrimary }]}>
           Recent Punch Logs
@@ -930,6 +1203,96 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: '#E2E8F0',
     marginVertical: 8,
+  },
+
+  /* Manual location override styles */
+  manualOverrideCard: {
+    backgroundColor: '#FFF9C4',
+    borderWidth: 1,
+    borderColor: '#FBC02D',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 14,
+  },
+  manualOverrideTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#856404',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  manualOverrideRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  manualOverrideLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#856404',
+    width: 70,
+  },
+
+  /* Selfie capture overlay styles (hardcoded colors — StyleSheet.create is
+     module-level; palette values are passed inline in JSX where needed) */
+  selfieOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 100,
+  },
+  selfieCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 16,
+    padding: 20,
+    width: '88%',
+    maxWidth: 340,
+    alignItems: 'center',
+  },
+  selfieTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginTop: 8,
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  selfieMessage: {
+    fontSize: 13,
+    color: '#64748B',
+    textAlign: 'center',
+    marginBottom: 18,
+    lineHeight: 20,
+  },
+  selfieButtonRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 4,
+  },
+  selfiePreviewContainer: {
+    width: 200,
+    height: 200,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#4338CA',
+    backgroundColor: '#F8FAFC',
+    marginTop: 10,
+    marginBottom: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  selfiePreviewImage: {
+    width: '100%',
+    height: '100%',
   },
 });
 

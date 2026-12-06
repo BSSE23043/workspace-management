@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const path = require('path');
 
 const { pool } = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
@@ -17,6 +18,9 @@ const app = express();
 
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
+
+// Serve stored selfie images (and other uploads) statically.
+app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
 
 app.get('/api/health', async (req, res) => {
   try {

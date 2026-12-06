@@ -72,6 +72,21 @@ const createPunch = async ({ userEmail, isCheckIn, distanceMeters }) => {
   return id;
 };
 
+const createPunchWithSelfie = async ({
+  userEmail,
+  isCheckIn,
+  distanceMeters,
+  selfiePath,
+}) => {
+  const id = crypto.randomUUID();
+  await pool.execute(
+    `INSERT INTO attendance_logs (id, user_email, attendance_date, is_checkin, distance_meters, selfie_path)
+     VALUES (?, ?, NOW(), ?, ?, ?)`,
+    [id, userEmail, isCheckIn ? 1 : 0, distanceMeters, selfiePath]
+  );
+  return id;
+};
+
 const listAttendanceByUser = async (userEmail) => {
   const [rows] = await pool.execute(
     `SELECT al.id, al.user_email, al.is_checkin, al.distance_meters,
@@ -127,5 +142,6 @@ module.exports = {
   getDbNow,
   getPunchesForDate,
   createPunch,
+  createPunchWithSelfie,
   listAttendanceByUser,
 };

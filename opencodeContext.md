@@ -70,8 +70,9 @@ repo/                                  (git root; branches: main, Samer, Umar[cu
 | Testing | Jest (`@react-native/jest-preset`) | **No tests exist in src/** |
 | Scripts | `npm run android`, `npm start`, `npm test` | No `ios` script |
 
-**Backend stack (new 2026-11-15):** Node.js + Express 5, `mysql2/promise` pool, `cors`,
-`dotenv`, `nodemon` (dev). MySQL 8.4.7 via WAMP, database `workspace_management`
+**Backend stack (2026-11-15 / 2026-12-06):** Node.js + Express 5, `mysql2/promise` pool, `cors`,
+`dotenv`, `multer` (selfie image uploads), `nodemon` (dev). MySQL 8.4.7 via WAMP, database
+`workspace_management`
 (schema `workspaceManagement_backend/src/schema/wms_schema.sql`, demo rows in `demo_seed.sql`).
 API base for the Android emulator: `http://10.0.2.2:5000/api`.
 
@@ -307,13 +308,20 @@ The theme flag was moved out of the old `ThemeContext` into the `theme` slice (s
   `MyHRTicketDetailScreen` use these (mount + focus reload, loading/error states, submit/send
   spinners); `services/ticketService.js` (AsyncStorage `@wms_tickets`) now serves only the HR
   screens (`HRTicketListScreen`, `HRTicketDetailScreen`).
-- **Employee attendance API (new 2026-11-15)** — `services/attendanceApi.js` gains
+- **Employee attendance API (2026-11-15 / 2026-12-06)** — `services/attendanceApi.js` gains
   `fetchAttendanceStatus` (`GET /attendance/status`), `checkInToShift` and `checkOutOfShift`
   (`POST /attendance/check-in|check-out`) alongside the existing `fetchMyAttendance`. The company
   geofence (lat/lng/radius), shift window and today's punch state all come from MySQL and the
-  Haversine check is mirrored server-side. `AttendanceActionScreen` and `EmployeeDashboardScreen`
-  use these; `services/attendanceService.js` (AsyncStorage `@wms_attendance`) now serves only the
-  HR screens (`CompanyAttendanceScreen`, `SalaryEstimatesScreen`) and `TeamAttendanceScreen`.
+  Haversine check is mirrored server-side. **Selfie verification (2026-12-06):** `checkInToShiftWithSelfie`
+  and `checkOutOfShiftWithSelfie` send multipart/form-data (`selfie` image file + `userEmail` +
+  `latitude` + `longitude`) to `/attendance/check-in/selfie` and `/attendance/check-out/selfie`.
+  `AttendanceActionScreen` and `EmployeeDashboardScreen` use these; `services/attendanceService.js`
+  (AsyncStorage `@wms_attendance`) now serves only the HR screens (`CompanyAttendanceScreen`,
+  `SalaryEstimatesScreen`) and `TeamAttendanceScreen`.
+- **Manual location override (dev/testing)** — `AttendanceActionScreen` includes a
+  "Set Manual Location" button that opens lat/lng input fields and dispatches `SET_LOCATION`
+  directly to the GPS reducer, bypassing `getCurrentPosition()`/emulator GPS. Pre-filled with
+  Lahore office coordinates (31.5204, 74.3587) inside the 200m geofence radius.
 - ~~`networkService.js`~~ **deleted** (only existed for the announcements feature's `fetch` demo).
 - **Client requirement API (2026-11-16)** — `services/requirementApi.js` on top of `apiClient.js`:
   `fetchClientRequirements(clientEmail)` (`GET /api/requirements?clientEmail=...`) and
@@ -478,6 +486,30 @@ The theme flag was moved out of the old `ThemeContext` into the `theme` slice (s
 ---
 
 ## Changelog (append every change/pull/merge on `Umar`)
+
+- **2026-12-06** — **Employee selfie verification for attendance (new feature).**
+  - **Frontend (`AttendanceActionScreen.js`):** When an employee is inside the office geofence,
+    tapping the punch button opens a selfie prompt (Take Selfie / Cancel). Cancelling aborts
+    attendance. Taking a selfie opens the front camera via `react-native-image-picker` (`launchCamera`,
+    `cameraType: 'front'`, photo only). The captured image is shown in a preview with Replace /
+    Mark Attendance / Cancel options. "Mark Attendance" sends multipart/form-data (selfie image +
+    userEmail + latitude + longitude) to the backend selfie endpoints.
+  - **Frontend (`attendanceApi.js`):** Added `checkInToShiftWithSelfie` and `checkOutOfShiftWithSelfie`
+    using `fetch` with `FormData` (no JSON content-type) to `/attendance/check-in/selfie` and
+    `/attendance/check-out/selfie`. Existing JSON-based APIs unchanged.
+  - **Frontend (`AndroidManifest.xml`):** Added `android.permission.CAMERA`.
+  - **Backend (`package.json`):** Added `multer` for multipart file uploads.
+  - **Backend (`routes/attendanceRoutes.js`):** Added `POST /check-in/selfie` and
+    `POST /check-out/selfie` with `upload.single('selfie')` multer middleware. Images stored under
+    `uploads/selfies/`.
+  - **Backend (`controllers/attendanceController.js`):** Added `checkInWithSelfie` and
+    `checkOutWithSelfie` — validate geofence (same as regular punch), require the uploaded file,
+    store relative selfie path via `createPunchWithSelfie`.
+  - **Backend (`services/attendanceService.js`):** Added `createPunchWithSelfie` — inserts into
+    `attendance_logs` with `selfie_path`.
+  - **Backend (`app.js`):** Serves `/uploads` statically so stored selfies are accessible.
+  - **Backend (`wms_schema.sql`, `tasks_upgrade.sql`):** Added `selfie_path VARCHAR(500) NULL`
+    column to `attendance_logs`.
 
 - **2026-12-06** — **Employee attendance combined with real-life location (commit `876e13b`).**
   - `AttendanceActionScreen.js`: attendance now uses the employee's real GPS location via

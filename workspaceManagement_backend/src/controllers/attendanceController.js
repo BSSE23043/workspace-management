@@ -1,5 +1,6 @@
 const HttpError = require('../utils/httpError');
 const attendanceService = require('../services/attendanceService');
+const path = require('path');
 
 const normalizeEmail = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
 
@@ -159,4 +160,91 @@ const checkOut = async (req, res) => {
   res.status(201).json({ data: await buildCurrentPayload(email, company) });
 };
 
-module.exports = { listMyAttendance, getStatus, checkIn, checkOut };
+const checkInWithSelfie = async (req, res) => {
+  const { userEmail, latitude, longitude } = req.body || {};
+  if (!req.file) throw new HttpError(400, 'Selfie image is required');
+
+  const { email, company, distance } = await validatePunchContext({
+    userEmail,
+    latitude,
+    longitude,
+  });
+  const { today, nowTime } = await attendanceService.getDbNow();
+  const punches = await attendanceService.getPunchesForDate(email, today);
+
+  if (punches.some((punch) => Number(punch.is_checkin) === 1)) {
+    throw new HttpError(409, 'You have already checked in today.');
+  }
+
+  if (nowTime > company.start_time) {
+    throw new HttpError(
+      400,
+      `Check-in is closed for today. Your shift starts at ${company.start_time}.`
+    );
+  }
+
+  const selfiePath = path.relative(
+    path.join(__dirname, '..', '..'),
+    req.file.path
+  );
+  await attendanceService.createPunchWithSelfie({
+    userEmail: email,
+    isCheckIn: true,
+    distanceMeters: distance,
+    selfiePath,
+  });
+
+  res.status(201).json({ data: await buildCurrentPayload(email, company) });
+};
+
+const checkOutWithSelfie = async (req, res) => {
+  const { userEmail, latitude, longitude } = req.body || {};
+  if (!req.file) throw new HttpError(400, 'Selfie image is required');
+
+  const { email, company, distance } = await validatePunchContext({
+    userEmail,
+    latitude,
+    longitude,
+  });
+  const { today, nowTime } = await attendanceService.getDbNow();
+  const punches = await attendanceService.getPunchesForDate(email, today);
+  const hasCheckedIn = punches.some((punch) => Number(punch.is_checkin) === 1);
+  const hasCheckedOut = punches.some((punch) => Number(punch.is_checkin) === 0);
+
+  if (!hasCheckedIn) {
+    throw new HttpError(400, 'You have not checked in today.');
+  }
+
+  if (hasCheckedOut) {
+    throw new HttpError(409, 'You have already checked out today.');
+  }
+
+  if (nowTime < company.end_time) {
+    throw new HttpError(
+      400,
+      `Check-out is not open yet. Your shift ends at ${company.end_time}.`
+    );
+  }
+
+  const selfiePath = path.relative(
+    path.join(__dirname, '..', '..'),
+    req.file.path
+  );
+  await attendanceService.createPunchWithSelfie({
+    userEmail: email,
+    isCheckIn: false,
+    distanceMeters: distance,
+    selfiePath,
+  });
+
+  res.status(201).json({ data: await buildCurrentPayload(email, company) });
+};
+
+module.exports = {
+  listMyAttendance,
+  getStatus,
+  checkIn,
+  checkOut,
+  checkInWithSelfie,
+  checkOutWithSelfie,
+};

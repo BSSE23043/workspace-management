@@ -47,3 +47,9 @@ ALTER TABLE task_logs
 -- Microsecond precision keeps rapid timeline messages in the right order.
 ALTER TABLE task_logs
     MODIFY COLUMN created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6);
+
+-- Add selfie_path column to attendance_logs for selfie-based attendance verification.
+ALTER TABLE attendance_logs
+    ADD COLUMN selfie_path VARCHAR(500) NULL
+        COMMENT 'Server-stored path to the selfie image captured at punch'
+    AFTER distance_meters;
