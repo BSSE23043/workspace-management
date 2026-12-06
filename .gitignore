@@ -35,3 +35,5 @@ workspaceManagement_backend/uploads/
 
 # React Native
 __meta__/
+# Employee attendance photos are private server uploads
+/workspaceManagement_backend/uploads/attendance/

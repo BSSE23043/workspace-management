@@ -1,4 +1,4 @@
-import React, { useReducer, useState, useEffect } from 'react';
+import React, { useReducer, useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,9 +6,14 @@ import {
   ScrollView,
   Alert,
 } from 'react-native';
-import { loadSalaryConfig, updateCompanySalaryConfig, updateEmployeeSalaryOverride } from '../../services/salaryService';
+import {
+  fetchSalaryConfigApi,
+  saveCompanySalaryConfigApi,
+  saveEmployeeSalaryOverrideApi,
+} from '../../services/salaryApi';
+import { fetchCompanyUsersApi } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/useTheme';
-import storageService, { STORAGE_KEYS } from '../../services/storageService';
 import HeaderBar from '../../components/common/HeaderBar';
 import AppButton from '../../components/common/AppButton';
 import ChipButton from '../../components/common/ChipButton';
@@ -51,41 +56,59 @@ const initialSalaryState = {
 export const SalaryConfigScreen = ({ navigation }) => {
   const { getRolePalette } = useTheme();
   const palette = getRolePalette('HR');
+  const { currentUser } = useAuth();
 
-  // Salary policy is NOT in Redux anymore — read it from AsyncStorage on mount
-  // and refresh on focus so the saved company-wide policy / overrides are
-  // always the source for the form.
   const [salaryConfig, setSalaryConfig] = useState({ companyWide: {}, overrides: {} });
+  const [users, setUsers] = useState([]);
+  const [loadError, setLoadError] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [activeScope, setActiveScope] = useState('COMPANY'); // 'COMPANY' | 'OVERRIDE'
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
+  const [state, dispatch] = useReducer(salaryReducer, initialSalaryState);
+
+  const load = useCallback(async () => {
+    if (!currentUser?.email || !currentUser?.companyId) {
+      setLoadError('The HR account is missing its company assignment.');
+      setIsLoading(false);
+      return;
+    }
+    try {
+      setIsLoading(true);
+      setLoadError('');
+      const [config, companyUsers] = await Promise.all([
+        fetchSalaryConfigApi(currentUser.email),
+        fetchCompanyUsersApi(currentUser.companyId),
+      ]);
+      const nextConfig = config || { companyWide: {}, overrides: {} };
+      setSalaryConfig(nextConfig);
+      setUsers(companyUsers);
+      dispatch({ type: 'LOAD_CONFIG', payload: nextConfig.companyWide || {} });
+      if (!selectedEmployeeId && companyUsers.length > 0) {
+        const firstEmployee = companyUsers.find(
+          (user) => user.role === 'EMPLOYEE' || user.role === 'MANAGER'
+        );
+        if (firstEmployee) setSelectedEmployeeId(firstEmployee.id);
+      }
+    } catch (error) {
+      setSalaryConfig({ companyWide: {}, overrides: {} });
+      setUsers([]);
+      setLoadError(error.message || 'Could not load salary settings.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [currentUser?.email, currentUser?.companyId, selectedEmployeeId]);
   useEffect(() => {
-    const load = async () => {
-      setSalaryConfig(await loadSalaryConfig());
-    };
     load();
     const unsubscribe = navigation.addListener('focus', load);
     return () => unsubscribe();
-  }, [navigation]);
+  }, [navigation, load]);
   const { companyWide, overrides } = salaryConfig;
-
-  // Users are loaded from AsyncStorage (Redux no longer stores the user list)
-  const [users, setUsers] = useState([]);
-  useEffect(() => {
-    (async () => {
-      const storedUsers = await storageService.getItem(STORAGE_KEYS.USERS, []);
-      setUsers(storedUsers);
-    })();
-  }, []);
-
-  const [activeScope, setActiveScope] = useState('COMPANY'); // 'COMPANY' | 'OVERRIDE'
-  const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
 
   const eligibleEmployees = (users || []).filter(
     (u) => u.role === 'EMPLOYEE' || u.role === 'MANAGER'
   );
   const selectedEmployee =
     eligibleEmployees.find((u) => u.id === selectedEmployeeId) || eligibleEmployees[0];
-
-  // Syllabus requirement: useReducer
-  const [state, dispatch] = useReducer(salaryReducer, initialSalaryState);
 
   // Validate numeric fields
   const isValid =
@@ -127,20 +150,24 @@ export const SalaryConfigScreen = ({ navigation }) => {
       deductionPerAbsentDay: parseInt(state.deductionPerAbsentDay, 10),
     };
 
-    // Each save writes to AsyncStorage and returns the updated config, which
-    // the form then reads from on the next scope/employee switch.
-    if (activeScope === 'COMPANY') {
-      setSalaryConfig(await updateCompanySalaryConfig(payload));
-      Alert.alert('Saved', 'Company-wide default salary policies updated.');
-    } else if (selectedEmployee) {
-      const next = await updateEmployeeSalaryOverride({
-        userId: selectedEmployee.id,
-        config: payload,
-      });
-      setSalaryConfig(next);
-      Alert.alert('Saved', `Employee custom salary override updated for ${selectedEmployee.name || 'employee'}.`);
-    } else {
-      Alert.alert('No Employee Selected', 'Select an employee before saving an override.');
+    try {
+      if (activeScope === 'COMPANY') {
+        const next = await saveCompanySalaryConfigApi(currentUser.email, payload);
+        setSalaryConfig(next);
+        Alert.alert('Saved', 'Company-wide default salary policies updated.');
+      } else if (selectedEmployee) {
+        const next = await saveEmployeeSalaryOverrideApi({
+          hrEmail: currentUser.email,
+          userEmail: selectedEmployee.email || selectedEmployee.id,
+          config: payload,
+        });
+        setSalaryConfig(next);
+        Alert.alert('Saved', `Employee custom salary override updated for ${selectedEmployee.name || 'employee'}.`);
+      } else {
+        Alert.alert('No Employee Selected', 'Select an employee before saving an override.');
+      }
+    } catch (error) {
+      Alert.alert('Save Failed', error.message || 'Could not save salary configuration.');
     }
   };
 
@@ -154,6 +181,12 @@ export const SalaryConfigScreen = ({ navigation }) => {
       />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {loadError ? (
+          <Text style={styles.loadError}>{loadError}</Text>
+        ) : null}
+        {isLoading ? (
+          <Text style={styles.loadError}>Loading salary configuration...</Text>
+        ) : null}
         {/* Segmented Switcher */}
         <View style={[styles.segmentedWrap, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}>
           <ChipButton
@@ -280,6 +313,7 @@ export const SalaryConfigScreen = ({ navigation }) => {
           size="md"
           style={styles.saveBtn}
           textStyle={styles.saveBtnText}
+          disabled={isLoading || Boolean(loadError)}
           onPress={handleSave}
         />
       </ScrollView>
@@ -378,6 +412,11 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
+  },
+  loadError: {
+    color: '#B91C1C',
+    fontSize: 12,
+    marginBottom: 10,
   },
   employeeSelectorCard: {
     borderRadius: 12,

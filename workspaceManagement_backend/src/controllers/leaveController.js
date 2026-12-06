@@ -27,6 +27,44 @@ const listMyLeaves = async (req, res) => {
   res.json({ data: leaves });
 };
 
+const loadHr = async (rawEmail) => {
+  const email = normalizeEmail(rawEmail);
+  if (!email) throw new HttpError(400, 'hrEmail is required');
+
+  const hr = await leaveService.findUserByEmail(email);
+  if (!hr) throw new HttpError(404, `No user found with email ${email}`);
+  if (!hr.is_active) throw new HttpError(403, 'This account is deactivated');
+  if (hr.role !== 'HR') throw new HttpError(403, 'HR access is required');
+  return hr;
+};
+
+const listCompanyLeaves = async (req, res) => {
+  const hr = await loadHr(req.query.hrEmail);
+  res.json({ data: await leaveService.listLeavesByCompany(hr.company_id) });
+};
+
+const reviewLeaveRequest = async (req, res) => {
+  const hr = await loadHr(req.body?.hrEmail);
+  const status = req.body?.status;
+  const comment = typeof req.body?.comment === 'string' ? req.body.comment.trim() : '';
+
+  if (!['APPROVED', 'REJECTED'].includes(status)) {
+    throw new HttpError(400, 'status must be APPROVED or REJECTED');
+  }
+
+  const leave = await leaveService.reviewLeave({
+    leaveId: req.params.leaveId,
+    companyId: hr.company_id,
+    status,
+    comment,
+    reviewedByEmail: hr.email,
+  });
+  if (!leave) {
+    throw new HttpError(409, 'Leave request was not found or has already been reviewed');
+  }
+  res.json({ data: leave });
+};
+
 const createLeaveRequest = async (req, res) => {
   const { userEmail, startDate, endDate, reason } = req.body || {};
   const email = normalizeEmail(userEmail);
@@ -72,5 +110,7 @@ const createLeaveRequest = async (req, res) => {
 
 module.exports = {
   listMyLeaves,
+  listCompanyLeaves,
+  reviewLeaveRequest,
   createLeaveRequest,
 };

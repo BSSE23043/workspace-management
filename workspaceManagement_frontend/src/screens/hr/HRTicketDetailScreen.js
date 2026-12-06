@@ -10,12 +10,10 @@ import {
   Alert,
 } from 'react-native';
 import {
-  loadTickets,
-  resolveTicket,
-  addTicketMessage,
-  markInProgress,
-  reopenTicket,
-} from '../../services/ticketService';
+  fetchHrTickets,
+  sendTicketMessage,
+  updateHrTicketStatus,
+} from '../../services/ticketApi';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/useTheme';
 import HeaderBar from '../../components/common/HeaderBar';
@@ -31,20 +29,30 @@ export const HRTicketDetailScreen = ({ navigation, route }) => {
 
   const ticketId = route?.params?.ticketId;
 
-  // Tickets live in AsyncStorage — load on demand (mount + focus). Every
-  // handler below saves the mutated list and refreshes local state, so the
-  // status, timeline and closed/open UI update immediately.
   const [tickets, setTickets] = useState([]);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [isUpdating, setIsUpdating] = useState(false);
   useEffect(() => {
     const load = async () => {
-      setTickets(await loadTickets());
-      setIsDataLoaded(true);
+      if (!currentUser?.email) {
+        setLoadError('The HR account is missing its email address.');
+        setIsDataLoaded(true);
+        return;
+      }
+      try {
+        setLoadError('');
+        setTickets(await fetchHrTickets(currentUser.email));
+      } catch (error) {
+        setLoadError(error.message || 'Could not load this ticket.');
+      } finally {
+        setIsDataLoaded(true);
+      }
     };
     load();
     const unsubscribe = navigation.addListener('focus', load);
     return () => unsubscribe();
-  }, [navigation]);
+  }, [navigation, currentUser?.email]);
 
   const ticket = tickets.find((t) => t.id === ticketId);
 
@@ -54,7 +62,15 @@ export const HRTicketDetailScreen = ({ navigation, route }) => {
   // post new messages until the ticket is reopened.
   const isClosed = ticket?.status === 'RESOLVED' || ticket?.status === 'REJECTED';
 
+  const setTicket = (updatedTicket) => {
+    if (!updatedTicket) return;
+    setTickets((previous) =>
+      previous.map((item) => (item.id === updatedTicket.id ? updatedTicket : item))
+    );
+  };
+
   const handleCloseTicket = () => {
+    if (!ticket) return;
     Alert.alert(
       'Resolve & Close Ticket',
       `Close ticket #${ticket.id} (${ticket.subject})?`,
@@ -62,46 +78,60 @@ export const HRTicketDetailScreen = ({ navigation, route }) => {
         { text: 'Cancel', style: 'cancel' },
         {
           text: '✓ Resolve & Close',
-          onPress: async () => {
-            const next = await resolveTicket({
-              ticketId: ticket.id,
-              replyMessage: 'Ticket reviewed, resolved and officially closed by HR Operations.',
-            });
-            setTickets(next);
-            Alert.alert('Ticket Closed', `Ticket #${ticket.id} is now closed and marked RESOLVED.`);
-          },
+          onPress: () =>
+            changeTicketStatus(
+              'RESOLVED',
+              'Ticket reviewed, resolved and officially closed by HR Operations.'
+            ),
         },
       ]
     );
   };
 
-  const handleSetInProgress = async () => {
-    const next = await markInProgress({
-      ticketId: ticket.id,
-      note: 'HR Operations has picked up this ticket. Active investigation with IT/Payroll underway.',
-    });
-    setTickets(next);
-    Alert.alert('Status Updated', `Ticket #${ticket.id} moved to IN_PROGRESS.`);
+  const changeTicketStatus = async (status, note) => {
+    if (!ticket || !currentUser?.email || isUpdating) return;
+    setIsUpdating(true);
+    try {
+      const updated = await updateHrTicketStatus({
+        ticketId: ticket.id,
+        hrEmail: currentUser.email,
+        status,
+        note,
+      });
+      setTicket(updated);
+      Alert.alert('Status Updated', `Ticket #${ticket.id} is now ${status}.`);
+    } catch (error) {
+      Alert.alert('Ticket Update Failed', error.message || 'Could not update ticket status.');
+    } finally {
+      setIsUpdating(false);
+    }
   };
 
-  const handleReopen = async () => {
-    const next = await reopenTicket({
-      ticketId: ticket.id,
-      note: 'Ticket reopened by HR Operations for follow-up review.',
-    });
-    setTickets(next);
-    Alert.alert('Ticket Reopened', `Ticket #${ticket.id} has been reopened.`);
-  };
+  const handleSetInProgress = () =>
+    changeTicketStatus(
+      'IN_PROGRESS',
+      'HR Operations has picked up this ticket for investigation.'
+    );
+
+  const handleReopen = () =>
+    changeTicketStatus('OPEN', 'Ticket reopened by HR Operations for follow-up review.');
 
   const handleSendReply = async () => {
-    if (!replyText.trim() || !ticket) return;
-    const next = await addTicketMessage({
-      ticketId: ticket.id,
-      sender: `${currentUser?.name || 'HR'} (HR)`,
-      message: replyText.trim(),
-    });
-    setTickets(next);
-    setReplyText('');
+    if (!replyText.trim() || !ticket || !currentUser?.email || isUpdating) return;
+    setIsUpdating(true);
+    try {
+      const updated = await sendTicketMessage({
+        ticketId: ticket.id,
+        userEmail: currentUser.email,
+        message: replyText.trim(),
+      });
+      setTicket(updated);
+      setReplyText('');
+    } catch (error) {
+      Alert.alert('Reply Failed', error.message || 'Could not send this reply.');
+    } finally {
+      setIsUpdating(false);
+    }
   };
 
   if (!isDataLoaded) {
@@ -120,7 +150,7 @@ export const HRTicketDetailScreen = ({ navigation, route }) => {
         <View style={styles.emptyStateWrap}>
           <Icon name="ticket" size={28} color="#94A3B8" />
           <Text style={[styles.emptyStateText, { color: palette.textSecondary }]}>
-            Ticket not found. It may have been removed — go back to the ticket queue.
+            {loadError || 'Ticket not found. It may have been removed — go back to the ticket queue.'}
           </Text>
         </View>
       </View>
@@ -149,8 +179,30 @@ export const HRTicketDetailScreen = ({ navigation, route }) => {
                 Submitted by {ticket?.userName} ({ticket?.userId}) • {ticket?.date}
               </Text>
             </View>
-            <View style={[styles.statusTag, ticket?.status === 'OPEN' ? styles.tagOpen : styles.tagResolved]}>
-              <Text style={[styles.statusTagText, ticket?.status === 'OPEN' ? styles.textOpen : styles.textResolved]}>
+            <View
+              style={[
+                styles.statusTag,
+                ticket.status === 'OPEN'
+                  ? styles.tagOpen
+                  : ticket.status === 'IN_PROGRESS'
+                  ? styles.tagProgress
+                  : ticket.status === 'REJECTED'
+                  ? styles.tagRejected
+                  : styles.tagResolved,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.statusTagText,
+                  ticket.status === 'OPEN'
+                    ? styles.textOpen
+                    : ticket.status === 'IN_PROGRESS'
+                    ? styles.textProgress
+                    : ticket.status === 'REJECTED'
+                    ? styles.textRejected
+                    : styles.textResolved,
+                ]}
+              >
                 {ticket?.status}
               </Text>
             </View>
@@ -168,10 +220,10 @@ export const HRTicketDetailScreen = ({ navigation, route }) => {
             HR Ticket Lifecycle & Resolution Controls
           </Text>
           <Text style={[styles.lifecycleSub, { color: palette.textSecondary }]}>
-            Current State: {ticket?.status === 'OPEN' ? 'OPEN (Pending HR Action)' : ticket?.status === 'IN_PROGRESS' ? 'IN PROGRESS (Under Active Investigation)' : 'RESOLVED (Ticket Closed)'}
+            Current State: {ticket.status === 'OPEN' ? 'OPEN (Pending HR Action)' : ticket.status === 'IN_PROGRESS' ? 'IN PROGRESS (Under Active Investigation)' : `${ticket.status} (Ticket Closed)`}
           </Text>
 
-          {ticket?.status === 'OPEN' && (
+          {ticket.status === 'OPEN' && (
             <View style={styles.lifecycleBtnRow}>
               <AppButton
                 title="Move to In-Progress"
@@ -180,6 +232,8 @@ export const HRTicketDetailScreen = ({ navigation, route }) => {
                 icon="time"
                 style={styles.inProgressBtn}
                 textStyle={styles.inProgressBtnText}
+                loading={isUpdating}
+                disabled={isUpdating}
                 onPress={handleSetInProgress}
               />
 
@@ -190,12 +244,14 @@ export const HRTicketDetailScreen = ({ navigation, route }) => {
                 icon="checkmark-circle"
                 style={styles.closeTicketBtn}
                 textStyle={styles.closeTicketBtnText}
+                loading={isUpdating}
+                disabled={isUpdating}
                 onPress={handleCloseTicket}
               />
             </View>
           )}
 
-          {ticket?.status === 'IN_PROGRESS' && (
+          {ticket.status === 'IN_PROGRESS' && (
             <View style={styles.lifecycleBtnRow}>
               <AppButton
                 title="Resolve & Close Ticket"
@@ -204,16 +260,18 @@ export const HRTicketDetailScreen = ({ navigation, route }) => {
                 icon="checkmark-circle"
                 style={[styles.closeTicketBtn, { flex: 1 }]}
                 textStyle={styles.closeTicketBtnText}
+                loading={isUpdating}
+                disabled={isUpdating}
                 onPress={handleCloseTicket}
               />
             </View>
           )}
 
-          {ticket?.status === 'RESOLVED' && (
+          {(ticket.status === 'RESOLVED' || ticket.status === 'REJECTED') && (
             <View style={styles.resolvedInfoBox}>
               <View style={styles.resolvedBadgeRow}>
                 <Icon name="checkmark-circle" size={18} color="#16A34A" />
-                <Text style={styles.resolvedBadgeText}>Ticket is Resolved & Closed</Text>
+                <Text style={styles.resolvedBadgeText}>Ticket is {ticket.status} & Closed</Text>
               </View>
               <AppButton
                 title="Reopen Ticket"
@@ -222,6 +280,8 @@ export const HRTicketDetailScreen = ({ navigation, route }) => {
                 icon="refresh"
                 style={styles.reopenBtn}
                 textStyle={styles.reopenBtnText}
+                loading={isUpdating}
+                disabled={isUpdating}
                 onPress={handleReopen}
               />
             </View>
@@ -266,6 +326,8 @@ export const HRTicketDetailScreen = ({ navigation, route }) => {
                 size="sm"
                 style={styles.sendReplyBtn}
                 textStyle={styles.sendReplyText}
+                loading={isUpdating}
+                disabled={isUpdating}
                 onPress={handleSendReply}
               />
             </View>
@@ -322,13 +384,17 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   tagOpen: { backgroundColor: '#FEF3C7' },
+  tagProgress: { backgroundColor: '#DBEAFE' },
   tagResolved: { backgroundColor: '#DCFCE7' },
+  tagRejected: { backgroundColor: '#FEE2E2' },
   statusTagText: {
     fontSize: 10,
     fontWeight: '800',
   },
   textOpen: { color: '#B45309' },
+  textProgress: { color: '#1D4ED8' },
   textResolved: { color: '#16A34A' },
+  textRejected: { color: '#B91C1C' },
   explanationBox: {
     borderRadius: 8,
     padding: 10,

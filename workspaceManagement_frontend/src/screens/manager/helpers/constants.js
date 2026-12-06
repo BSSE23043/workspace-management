@@ -1,4 +1,4 @@
-// Shared constants used across every manager screen.
+ok // Shared constants used across every manager screen.
 
 export const TASK_STATUS_TABS = [
   { id: 'ALL', label: 'All' },

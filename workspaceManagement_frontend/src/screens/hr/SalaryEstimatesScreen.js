@@ -1,68 +1,81 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   FlatList,
-  ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/useTheme';
-import storageService, { STORAGE_KEYS } from '../../services/storageService';
-import { loadLeaves } from '../../services/leaveService';
-import { loadAttendance } from '../../services/attendanceService';
-import { loadSalaryConfig } from '../../services/salaryService';
+import { fetchHrLeaves } from '../../services/leaveApi';
+import { fetchCompanyAttendanceRange } from '../../services/attendanceApi';
+import { fetchCompanyUsersApi } from '../../services/api';
+import { fetchSalaryConfigApi } from '../../services/salaryApi';
 import HeaderBar from '../../components/common/HeaderBar';
 import AppButton from '../../components/common/AppButton';
 import CardButton from '../../components/common/CardButton';
 import Icon from '../../components/common/Icon';
 import { calculateSalaryEstimate, formatCurrency } from '../../utils/salaryCalculator';
-import { elapsedWorkdaysInMonth, getUnexcusedAbsentDays, attendanceTrackingStart } from '../../utils/attendanceStats';
+import { elapsedWorkdaysInMonth, getUnexcusedAbsentDays } from '../../utils/attendanceStats';
 
 export const SalaryEstimatesScreen = ({ navigation }) => {
   const { getRolePalette } = useTheme();
   const palette = getRolePalette('HR');
   const { currentUser } = useAuth();
 
-  // Users are loaded from AsyncStorage (Redux no longer stores the user list)
+  const monthPrefix = new Date().toISOString().slice(0, 7);
+  const todayStr = new Date().toISOString().split('T')[0];
   const [users, setUsers] = useState([]);
-  useEffect(() => {
-    (async () => {
-      const storedUsers = await storageService.getItem(STORAGE_KEYS.USERS, []);
-      setUsers(storedUsers);
-    })();
-  }, []);
-
-  // Leaves, punch logs & the salary policy are NOT in Redux anymore — read
-  // them from AsyncStorage on mount and refresh on focus so present/paid-leave
-  // days and the applied rates in every estimate stay accurate. isDataLoaded
-  // waits for that first read so no wrong totals flash meanwhile.
   const [leaves, setLeaves] = useState([]);
   const [logs, setLogs] = useState([]);
   const [salaryConfig, setSalaryConfig] = useState({ companyWide: {}, overrides: {} });
   const [isDataLoaded, setIsDataLoaded] = useState(false);
-  useEffect(() => {
-    const load = async () => {
-      setLeaves(await loadLeaves());
-      setLogs(await loadAttendance());
-      setSalaryConfig(await loadSalaryConfig());
+  const [trackingStart, setTrackingStart] = useState(todayStr);
+  const [loadError, setLoadError] = useState('');
+  const load = useCallback(async () => {
+    if (!currentUser?.email || !currentUser?.companyId) {
+      setLoadError('The HR account is missing its company assignment.');
       setIsDataLoaded(true);
-    };
+      return;
+    }
+    try {
+      setLoadError('');
+      const monthStart = `${monthPrefix}-01`;
+      const [companyLeaves, attendance, companyUsers, salary] = await Promise.all([
+        fetchHrLeaves(currentUser.email),
+        fetchCompanyAttendanceRange(currentUser.email, monthStart, todayStr),
+        fetchCompanyUsersApi(currentUser.companyId),
+        fetchSalaryConfigApi(currentUser.email),
+      ]);
+      setLeaves(companyLeaves);
+      setLogs(attendance.records);
+      setTrackingStart(attendance.trackingStart || todayStr);
+      setUsers(companyUsers);
+      setSalaryConfig(salary || { companyWide: {}, overrides: {} });
+      return true;
+    } catch (error) {
+      setLeaves([]);
+      setLogs([]);
+      setUsers([]);
+      setSalaryConfig({ companyWide: {}, overrides: {} });
+      setLoadError(error.message || 'Could not load payroll estimate data.');
+      return false;
+    } finally {
+      setIsDataLoaded(true);
+    }
+  }, [currentUser?.email, currentUser?.companyId, monthPrefix, todayStr]);
+
+  useEffect(() => {
     load();
     const unsubscribe = navigation.addListener('focus', load);
     return () => unsubscribe();
-  }, [navigation]);
+  }, [navigation, load]);
 
   const [selectedUserId, setSelectedUserId] = useState('');
   const [isCalculating, setIsCalculating] = useState(false);
 
-  const monthPrefix = new Date().toISOString().slice(0, 7);
   const monthLabel = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-  const todayStr = new Date().toISOString().split('T')[0];
-  // Working days since attendance tracking began (first-ever log date; today
-  // if nobody has ever punched) up to today — pre-tracking days are never
-  // counted as absences.
-  const trackingStart = attendanceTrackingStart(logs, todayStr);
   const workdaysElapsed = elapsedWorkdaysInMonth(monthPrefix, todayStr, trackingStart);
 
   // HR sees employees' payroll only — never their own
@@ -85,7 +98,7 @@ export const SalaryEstimatesScreen = ({ navigation }) => {
       (l) => l.userId === emp?.id && (l.date || '').startsWith(monthPrefix)
     );
     const presentDays = empLogs.filter(
-      (l) => l.status === 'PRESENT' || l.status === 'CORRECTED_PRESENT'
+      (l) => l.status === 'PRESENT'
     ).length;
     const empLeaves = leaves.filter(
       (l) =>
@@ -114,15 +127,20 @@ export const SalaryEstimatesScreen = ({ navigation }) => {
 
   const currentBreakdown = selectedUser ? getBreakdownForUser(selectedUser) : null;
 
-  const handleRecalculateAll = () => {
+  const handleRecalculateAll = async () => {
     setIsCalculating(true);
-    setTimeout(() => {
+    try {
+      const loaded = await load();
       setIsCalculating(false);
+      if (!loaded) return;
       Alert.alert(
         'Payroll Synchronized',
         `All ${teamMembers.length} workforce salary records recalculated for ${monthLabel}.`
       );
-    }, 500);
+    } catch (error) {
+      setIsCalculating(false);
+      Alert.alert('Payroll Sync Failed', error.message || 'Could not refresh payroll data.');
+    }
   };
 
   // Syllabus Requirement: Featured Audit as ListHeaderComponent
@@ -271,6 +289,7 @@ export const SalaryEstimatesScreen = ({ navigation }) => {
         showBack
         navigation={navigation}
       />
+      {loadError ? <Text style={styles.loadError}>{loadError}</Text> : null}
 
       {/* Syllabus Requirement: FlatList with ListHeaderComponent and ListFooterComponent */}
       <FlatList
@@ -287,6 +306,12 @@ export const SalaryEstimatesScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  loadError: {
+    color: '#B91C1C',
+    fontSize: 12,
+    marginHorizontal: 16,
+    marginTop: 8,
   },
   listContent: {
     padding: 16,

@@ -15,8 +15,6 @@ import { launchCamera } from 'react-native-image-picker';
 import {
   fetchAttendanceStatus,
   checkInToShift,
-  checkOutOfShift,
-  checkInToShiftWithSelfie,
   checkOutOfShiftWithSelfie,
 } from '../../services/attendanceApi';
 import { useAuth } from '../../context/AuthContext';
@@ -98,6 +96,51 @@ const captureSelfie = () =>
       }
     );
   });
+
+const captureAttendancePhoto = async () => {
+  const granted = await requestCameraPermission();
+  if (!granted) {
+    Alert.alert(
+      'Camera Permission Required',
+      'Camera access is required to capture a check-in photo. Please grant camera permission and try again.'
+    );
+    return null;
+  }
+
+  try {
+    return await new Promise((resolve, reject) => {
+      launchCamera(
+        {
+          mediaType: 'photo',
+          cameraType: 'front',
+          includeBase64: true,
+          maxWidth: 1200,
+          maxHeight: 1200,
+          quality: 0.8,
+        },
+        (response) => {
+          if (response.didCancel) {
+            resolve(null);
+            return;
+          }
+          if (response.errorCode) {
+            reject(new Error(response.errorMessage || 'Unable to open camera.'));
+            return;
+          }
+          const asset = response.assets && response.assets[0];
+          if (asset?.uri && asset.base64) {
+            resolve({ uri: asset.uri, base64: asset.base64 });
+          } else {
+            reject(new Error('The camera did not return a usable photo.'));
+          }
+        }
+      );
+    });
+  } catch (error) {
+    Alert.alert('Camera Error', error.message || 'Unable to capture a check-in photo.');
+    return null;
+  }
+};
 
 const buildMapHtml = ({
   officeLat,
@@ -447,6 +490,7 @@ export const AttendanceActionScreen = ({ navigation }) => {
       setIsPageScrollEnabled(true);
     }
   }, []);
+  const [attendancePhoto, setAttendancePhoto] = useState(null);
 
   const loadStatus = useCallback(async () => {
     const email = currentUser?.email;
@@ -591,6 +635,11 @@ export const AttendanceActionScreen = ({ navigation }) => {
       return;
     }
 
+    if (!isCheckedIn && !attendancePhoto?.base64) {
+      Alert.alert('Check-In Photo Required', 'Take a photo before checking in.');
+      return;
+    }
+
     if (!gpsState.isInside) {
       Alert.alert(
         'Punch Blocked (Out of Bounds)',
@@ -600,8 +649,12 @@ export const AttendanceActionScreen = ({ navigation }) => {
       return;
     }
 
-    // Inside the geofence: enter the selfie capture flow instead of punching directly.
-    setSelfieStep('prompt');
+    if (isCheckedIn) {
+      setSelfieStep('prompt');
+    } else {
+      setSelfieUri(attendancePhoto.uri);
+      setSelfieStep('preview');
+    }
   };
 
   const handleSelfiePromptCancel = () => {
@@ -632,6 +685,15 @@ export const AttendanceActionScreen = ({ navigation }) => {
   };
 
   const handleReplaceSelfie = async () => {
+    if (!isCheckedIn) {
+      const photo = await captureAttendancePhoto();
+      if (photo) {
+        setAttendancePhoto(photo);
+        setSelfieUri(photo.uri);
+      }
+      return;
+    }
+
     try {
       const result = await captureSelfie();
       if (result.cancelled) {
@@ -644,8 +706,13 @@ export const AttendanceActionScreen = ({ navigation }) => {
   };
 
   const handleCancelPreview = () => {
-    setSelfieStep('prompt');
-    setSelfieUri(null);
+    if (isCheckedIn) {
+      setSelfieStep('prompt');
+      setSelfieUri(null);
+    } else {
+      setSelfieStep('none');
+      setSelfieUri(attendancePhoto?.uri || null);
+    }
   };
 
   const handleMarkAttendance = async () => {
@@ -662,16 +729,23 @@ export const AttendanceActionScreen = ({ navigation }) => {
 
     setIsPunching(true);
     try {
-      const punch = isCheckedIn ? checkOutOfShiftWithSelfie : checkInToShiftWithSelfie;
-      const data = await punch({
-        userEmail: email,
-        latitude: gpsState.userLat,
-        longitude: gpsState.userLon,
-        selfieUri,
-      });
+      const data = isCheckedIn
+        ? await checkOutOfShiftWithSelfie({
+            userEmail: email,
+            latitude: gpsState.userLat,
+            longitude: gpsState.userLon,
+            selfieUri,
+          })
+        : await checkInToShift({
+            userEmail: email,
+            latitude: gpsState.userLat,
+            longitude: gpsState.userLon,
+            photoBase64: attendancePhoto.base64,
+          });
       setStatus(data);
       setSelfieStep('none');
       setSelfieUri(null);
+      if (!isCheckedIn) setAttendancePhoto(null);
       Alert.alert(
         isCheckedIn ? 'Check-Out Confirmed' : 'Check-In Confirmed',
         isCheckedIn
@@ -806,6 +880,13 @@ export const AttendanceActionScreen = ({ navigation }) => {
                   : '—'}
             </Text>
           </View>
+          {status?.schedule ? (
+            <Text style={[styles.logSub, { marginTop: 6 }]}>
+              Check-in: {status.schedule.checkInWindowStart}–{status.schedule.checkInWindowEnd}
+              {' • '}
+              Check-out: {status.schedule.checkOutWindowStart}–{status.schedule.checkOutWindowEnd}
+            </Text>
+          ) : null}
 
           {isStatusLoading && !status ? (
             <Text style={[styles.logSub, { marginTop: 6 }]}>Syncing attendance…</Text>
@@ -833,6 +914,35 @@ export const AttendanceActionScreen = ({ navigation }) => {
           ) : null}
         </View>
 
+        {!isCheckedIn && !isCompleted ? (
+          <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}>
+            <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
+              Check-In Photo
+            </Text>
+            <Text style={[styles.logSub, { marginBottom: 10 }]}>
+              A photo is required with check-in and can be reviewed by HR with your attendance record.
+            </Text>
+            {attendancePhoto ? (
+              <Image
+                source={{ uri: attendancePhoto.uri }}
+                style={styles.attendancePhoto}
+                resizeMode="cover"
+              />
+            ) : null}
+            <AppButton
+              title={attendancePhoto ? 'Retake Check-In Photo' : 'Take Check-In Photo'}
+              variant="secondary"
+              size="md"
+              icon="camera"
+              fullWidth
+              onPress={async () => {
+                const photo = await captureAttendancePhoto();
+                if (photo) setAttendancePhoto(photo);
+              }}
+            />
+          </View>
+        ) : null}
+
         {/* Primary Punch Action Button */}
         <AppButton
           title={
@@ -851,7 +961,8 @@ export const AttendanceActionScreen = ({ navigation }) => {
             Boolean(statusError) ||
             isCompleted ||
             !locationReady ||
-            !gpsState.isInside
+            !gpsState.isInside ||
+            (!isCheckedIn && !attendancePhoto?.base64)
           }
           fullWidth
           style={{ marginBottom: 10 }}
@@ -1108,6 +1219,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 14,
     marginBottom: 14,
+  },
+  cardTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 10,
+  },
+  attendancePhoto: {
+    width: '100%',
+    height: 190,
+    borderRadius: 10,
+    marginBottom: 10,
+    backgroundColor: '#E2E8F0',
+  },
+  simButtonsRow: {
+    flexDirection: 'row',
+    gap: 10,
   },
   geofenceCard: {
     borderRadius: 12,
