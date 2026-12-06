@@ -7,7 +7,6 @@ import {
   SEED_HR_TICKETS,
   SEED_LEAVES,
   SEED_TASKS,
-  SEED_REQUIREMENTS,
 } from '../data/seedData';
 
 export const STORAGE_KEYS = {
@@ -15,6 +14,7 @@ export const STORAGE_KEYS = {
   DEMO_USERS_CLEANED: '@wms_demo_users_cleaned',
   AUTH_CURRENT_USER: '@wms_auth_current_user',
   THEME_PREFERENCE: '@wms_theme_preference',
+  MANAGER_PREFERENCES: '@wms_manager_preferences',
   COMPANY: '@wms_company',
   USERS: '@wms_users',
   ATTENDANCE: '@wms_attendance',
@@ -22,7 +22,6 @@ export const STORAGE_KEYS = {
   TICKETS: '@wms_tickets',
   LEAVES: '@wms_leaves',
   TASKS: '@wms_tasks',
-  REQUIREMENTS: '@wms_requirements',
 };
 
 export const storageService = {
@@ -96,7 +95,6 @@ export const storageService = {
         [STORAGE_KEYS.TICKETS, JSON.stringify(SEED_HR_TICKETS)],
         [STORAGE_KEYS.LEAVES, JSON.stringify(SEED_LEAVES)],
         [STORAGE_KEYS.TASKS, JSON.stringify(SEED_TASKS)],
-        [STORAGE_KEYS.REQUIREMENTS, JSON.stringify(SEED_REQUIREMENTS)],
         [STORAGE_KEYS.APP_INITIALIZED, JSON.stringify(true)],
       ]);
       return true;

@@ -22,12 +22,15 @@
   drawer/tabs/stack navigation). Code contains "Syllabus Requirement:" comments.
 - **Backend:** Node.js + Express 5 + MySQL (`workspaceManagement_backend/`). Auth/session is
   in-memory in `AuthContext`; companies, users, tasks, task logs/assignments, attendance, leaves,
-  HR tickets and salary config are MySQL-backed. Requirements and a few legacy manager/HR screens
-  still use AsyncStorage. AsyncStorage is **not** the source of truth for users or tasks; task
-  screens use `services/taskApi.js` with an explicit `companyId`.
+  HR tickets, salary config and client requirements are MySQL-backed. Manager-specific endpoints
+  live in `workspaceManagement_backend/src/manager/` and are mounted at `/api/manager`. A few
+  legacy HR screens still use AsyncStorage. AsyncStorage is **not** the source of truth for users,
+  tasks, requirements, leaves or attendance; task screens use `services/taskApi.js` with an
+  explicit `companyId`.
 - **Single database:** MySQL `workspace_management` is the shared source for auth/admin, tasks,
-  leaves, tickets, attendance and salary. Manager task screens load the company roster via
-  `fetchCompanyUsersApi(companyId)`; no task/user sync from AsyncStorage.
+  requirements, leaves, tickets, attendance and salary. Manager screens load the company roster via
+  `fetchCompanyUsersApi(companyId)` and use the manager API for team data; no manager business data
+  is synced through AsyncStorage (only device preferences).
 - **Blueprint:** `repo/workforce_management_system_developer_blueprint.md` (repo root) is the
   authoritative spec: role permission matrix, syllabus compliance matrix, formulas, and 6 phased
   build prompts. Consult it before large changes.
@@ -128,10 +131,9 @@ src/
                           AppButton, IconButton, ChipButton, CardButton, TextButton (reusable buttons, 2026-11-13)
 ├── context/                AuthContext.js (ThemeContext removed — theme is in Redux now)
 ├── data/seedData.js        seed "database": company, salary config, HR tickets only;
-│                           attendance / leaves / tasks / requirements seeds are
-│                           now empty arrays
+│                           attendance / leaves / tasks seeds are now empty arrays
 │                           — SEED_USERS + SEED_DEPARTMENTS + SEED_ANNOUNCEMENTS
-│                           + SEED_NOTIFICATIONS **removed**
+│                           + SEED_NOTIFICATIONS + SEED_REQUIREMENTS **removed**
 ├── hooks/                  useTheme.js (Redux-backed theme + role palette)
 ├── navigation/             AppNavigator + 5 role navigators + SuperAdminNavigator (see §4)
 ├── screens/                35 screens (see §6)
@@ -208,26 +210,29 @@ approve/reject; attendance-correction tickets also dispatch `overrideAttendance`
 `HRProfileScreen` (read-only + DP upload).
 
 **manager/** — all team lists are scoped to `u.managerId === currentUser.id` (real reports loaded
-from MySQL via `fetchCompanyUsersApi(currentUser.companyId)`; user id/managerId are emails). `ManagerDashboardScreen` (real KPIs:
-attendance present/total, team task count + dual-deadline conflict count, pending team leaves,
-"Recent Team Tasks" list; empty states when nothing exists), `TeamAttendanceScreen`
-(SectionList of direct reports' logs for a shift-steppable date, 3-state pills, real
-present/on-leave/absent counts, empty state), `TeamLeaveRequestsScreen` (team-filtered approve/reject
-**requires** review comment; tab counts derived from real data; empty state), `TaskManagementScreen`
+from MySQL via `fetchCompanyUsersApi(currentUser.companyId)`; user id/managerId are emails).
+Business data comes from the manager backend (`/api/manager/...`): requirements, team leaves and
+team attendance are all MySQL-backed. Shared logic lives in `manager/helpers/` (one barrel import):
+`dates`, `deadlines`, `team`, `tasks`, `attendance`, `leaves`, `requirements`, `dashboard` and
+`preferences`. `ManagerDashboardScreen` (parallel load of users/tasks/requirements/today punches;
+real KPIs: attendance present/total, team task count + dual-deadline conflict count, requirement
+count), `TeamAttendanceScreen` (SectionList of direct reports' logs for a shift-steppable date,
+3-state pills, real present/on-leave/absent counts, empty state), `TeamLeaveRequestsScreen`
+(team-scoped leave list from MySQL; approve/reject **requires** a review comment and persists the
+decision + reviewer + timestamp; tab counts from real data; empty state), `TaskManagementScreen`
 (status tabs, create task w/ multi-assignee + dual deadlines + live conflict warning; engineer picker =
 real team; guards for no team / no assignee), `TaskDetailScreen` (progress, notes, edit modal, milestone
-sync toggle; real team, today-based date defaults), `RequirementCoordinationScreen` (requirements list
-guarded by an empty state, **Client Organization dropdown** — the Company Admin's `CLIENT` accounts for
-this manager's company, read from AsyncStorage, with loading/no-clients notes and a required selection
-that stamps `organization` + `clientId` + `clientEmail`/`clientRepresentative` onto the requirement,
-milestones (add row + **minus button per milestone with a confirm dialog → `removeMilestone`**,
-progress recalculated), lifecycle state, client broadcasts authored by the current user **plus a
-"Published Broadcasts" history right under the publish button** — shows each broadcast's author
-(`b.author`) and a `timeAgo(b.createdAt)` label, with an empty note before the first publish;
-**plus a "Client Replies" list for the selected requirement** (`clarificationReplies` written by the
-client app) with author + `timeAgo(cr.createdAt)` and an empty note, and each target chip's sub-label
-shows the requirement's client-reply count so a reply is spotted even when another chip is selected),
-`ManagerProfileScreen` (read-only + DP upload; no stats/pulse card).
+sync toggle; real team, today-based date defaults), `RequirementCoordinationScreen` (MySQL requirement
+list guarded by an empty state, **Client Organization dropdown** from the company's `CLIENT` accounts,
+with loading/no-clients notes and a required selection; creates requirements in MySQL so the client
+portal sees the same row, milestones (add row + **minus button per milestone with a confirm dialog**,
+progress recalculated by the backend), lifecycle state, client broadcasts authored by the current user
+**plus a "Published Broadcasts" history right under the publish button** — shows each broadcast's author
+and a `timeAgo(b.createdAt)` label, with an empty note before the first publish; **plus a "Client
+Replies" list for the selected requirement** with author + `timeAgo(cr.createdAt)` and an empty note,
+and each target chip's sub-label shows the requirement's client-reply count), `ManagerProfileScreen`
+(read-only + DP upload; no stats/pulse card; "sound on tasks" is the only AsyncStorage-persisted
+manager setting).
 
 **employee/** — `EmployeeDashboardScreen` (attendance + salary cards fed by the backend
 `fetchMyAttendance`, month absence/pay math unchanged), `AttendanceActionScreen` (**useReducer** GPS
@@ -262,8 +267,8 @@ account + the admin-set Company Profile name loaded from `@wms_company` in `comp
 boot** (`App.js` → `ThemeBootstrap`). All reducers synchronous.
 **No `users` / `company` / `tasks` / `requirements` / `tickets` / `leaves` / `attendance` / `salary` slices** -
 those datasets are either loaded from MySQL through `services/api.js` / `apiClient.js` (users,
-companies, tasks, leaves, tickets, attendance, salary) or still read from `requirementService.js`
-and the legacy manager/HR AsyncStorage services. Screens hold them in local `useState`, load on mount + focus.
+companies, tasks, requirements, leaves, tickets, attendance, salary) or still read from the legacy
+HR AsyncStorage services. Screens hold them in local `useState`, load on mount + focus.
 
 | Slice | State | Notable actions |
 |---|---|---|
@@ -290,19 +295,29 @@ The theme flag was moved out of the old `ThemeContext` into the `theme` slice (s
   filters for the employee. Mutations `createTask`, `editTask`, `updateTaskStatus`,
   `toggleMilestoneSync`, `addTaskLog` all require `companyId` and return the fresh list. The old
   AsyncStorage `taskService.js` was removed by the Manager branch.
-- **`requirementService.js`** — same pattern over `@wms_requirements`:
-  `loadRequirements()` / `saveRequirements()`; mutations `addRequirement`, `toggleMilestone`,
-  `addMilestone`, `removeMilestone`, `publishBroadcast`, `addClientClarificationReply`,
-  `updateLifecycleState`. A shared `recount()` helper keeps completed/total/progress % in sync.
+- **Manager requirement API (new)** — `services/requirementApi.js` keeps the client read/reply calls
+  (`fetchClientRequirements`, `submitClarificationReply` on `/api/requirements`) and adds the manager
+  calls (`fetchManagerRequirements`, `createRequirement`, `updateRequirementLifecycle`,
+  `deleteRequirement`, `addRequirementMilestone`, `toggleRequirementMilestone`,
+  `removeRequirementMilestone`, `publishRequirementBroadcast`) on `/api/manager/requirements`.
+  Every manager write returns the fresh manager list. The old AsyncStorage `requirementService.js`
+  was deleted; requirements are no longer stored in `@wms_requirements`.
 - Consumer screens: ManagerDashboard, TaskManagement, TaskDetail (manager); MyTasks,
-  EmployeeDashboard (employee) use `taskApi.js` and pass `companyId`; RequirementCoordination /
-  ClientDashboard / MyRequirements still use the AsyncStorage requirement service. Each holds
-  the list in local `useState`, loads on mount **and on `navigation.addListener('focus')`** (tab
-  screens stay mounted), and gates the first render with an `isDataLoaded` flag.
+  EmployeeDashboard (employee) use `taskApi.js` and pass `companyId`; the manager
+  `RequirementCoordinationScreen` uses `requirementApi.js`; the client dashboard / MyRequirements
+  still read via `requirementApi.js`. Each holds the list in local `useState`, loads on mount
+  **and on `navigation.addListener('focus')`** (tab screens stay mounted), and gates the first
+  render with an `isDataLoaded` flag.
+- **Manager backend folder (new)** — `workspaceManagement_backend/src/manager/` contains
+  `managerRoutes.js`, `managerController.js`, `managerService.js`, `managerHelpers.js` and
+  `manager_upgrade.sql` (plus a short README). Flow is route → controller → service → MySQL, mounted
+  at `/api/manager`. The shared route/controller/service files for requirements, leaves and attendance
+  are back to their simple client/employee versions; all manager code lives in that one folder.
 - **Employee leave API (new 2026-11-15)** — `services/apiClient.js` (fetch wrapper +
-  `API_BASE_URL`) and `services/leaveApi.js` (`fetchMyLeaves`, `submitLeaveRequest`).
-  `MyLeaveRequestsScreen` uses these; the old `leaveService.js` (AsyncStorage `@wms_leaves`)
-  now serves only the manager's `TeamLeaveRequestsScreen` (and its approve/reject helpers).
+  `API_BASE_URL`) and `services/leaveApi.js` (`fetchMyLeaves`, `submitLeaveRequest` plus manager
+  `fetchTeamLeaves` / `approveTeamLeave` / `rejectTeamLeave` on `/api/manager/leaves`).
+  `MyLeaveRequestsScreen` and the manager `TeamLeaveRequestsScreen` use these; the old
+  `leaveService.js` (AsyncStorage `@wms_leaves`) is now legacy HR-only.
 - **Employee HR ticket API (new 2026-11-15)** — `services/ticketApi.js` (`fetchMyTickets`,
   `createHrTicket`, `sendTicketMessage`) on top of `apiClient.js`. `MyHRTicketsScreen` and
   `MyHRTicketDetailScreen` use these (mount + focus reload, loading/error states, submit/send
@@ -354,19 +369,19 @@ The theme flag was moved out of the old `ThemeContext` into the `theme` slice (s
   The only accounts are the hardcoded Super Admin + Company Admins created by it + users those
   admins provision (each real user carries a `companyId`). All demo-email/name fallback strings
   (`usman@acmetech.com`, `|| 'Ali Raza'`, etc.) were neutralized across screens.
-- **Manager-facing seeds removed (2026-10-19):** `SEED_ATTENDANCE`, `SEED_LEAVES`, `SEED_TASKS`,
-  `SEED_REQUIREMENTS` are now `[]`, so tickets `#TKT-101..104`, the salary example (Ali Raza net
-  161,500 PKR / company payroll 436,500 PKR) and `SEED_HR_TICKETS` timelines are the only demo data
-  left. Attendance/leave/task/requirement screens therefore open with their empty states until a
-  real user punches in, applies, assigns or creates something.
+- **Manager-facing seeds removed (2026-10-19):** `SEED_ATTENDANCE`, `SEED_LEAVES` and `SEED_TASKS`
+  are now `[]`; `SEED_REQUIREMENTS` has been removed entirely. So tickets `#TKT-101..104`, the salary
+  example (Ali Raza net 161,500 PKR / company payroll 436,500 PKR) and `SEED_HR_TICKETS` timelines are
+  the only demo data left. Attendance/leave/task/requirement screens therefore open with their empty
+  states until a real user punches in, applies, assigns or creates something (MySQL-backed).
 - "Today" in `DatePickerModal` is still fixed at **Oct 18, 2026** (app-wide date convention); the
   manager screens I changed default their own date fields/deadlines from the real device date.
 
 ## 10. Known Caveats / Tech Debt
 
 - The Redux theme flag and `@wms_theme_preference` persist, but the auth session is in-memory only -
-  reloading returns to Login. MySQL persists users/companies/tasks/logs/leaves/tickets/attendance/salary;
-  requirements and a few legacy manager/HR screens still use AsyncStorage.
+  reloading returns to Login. MySQL persists users/companies/tasks/requirements/logs/leaves/tickets/
+  attendance/salary; a few legacy HR screens still use AsyncStorage.
 - Passwords are plaintext in MySQL; Super Admin credentials are hardcoded in `superAdminConfig.js` (fine
   for a course project).
 - Deleting a Company Admin removes the MySQL `users` row, but an already-open session of theirs persists
@@ -399,7 +414,10 @@ The theme flag was moved out of the old `ThemeContext` into the `theme` slice (s
 - **Database:** MySQL 8.4.7 (WAMP), database `workspace_management`. Schema:
   `src/schema/wms_schema.sql` (14 tables); `hr_tickets` has `event_date DATE NULL` and a widened
   `status` enum (`OPEN`/`APPROVED`/`IN_PROGRESS`/`RESOLVED`/`REJECTED`), `schedule` times are
-  `TIME`, and `attendance_logs` has `distance_meters DECIMAL(8,1)`. Demo data:
+  `TIME`, and `attendance_logs` has `distance_meters DECIMAL(8,1)`. `leave_requests` has
+  `manager_review_comment`, `reviewed_by_email` and `reviewed_at` for manager decisions; existing
+  databases need `src/manager/manager_upgrade.sql` once (it also adds the older
+  `attendance_logs.distance_meters` column). Demo data:
   `src/schema/demo_seed.sql` (company `CO-001` "Global Research Trends" + users `admin@grt.com`,
   `manager@grt.com`, `hr@grt.com`, `employee2@grt.com`, `client@grt.com`, all password `123456`;
   demo tickets `TKT-101` (OPEN) / `TKT-102` (RESOLVED) with HR replies for `employee2@grt.com`;
@@ -414,8 +432,8 @@ The theme flag was moved out of the old `ThemeContext` into the `theme` slice (s
   `POST /api/admin/users`, `PUT /api/admin/users/:email`, `PATCH /api/admin/users/:email/status`.
 - **Mounted routes:** `src/app.js` mounts `/api/auth`, `/api/super-admin`, `/api/admin`,
   `/api/tasks`, `/api/users`, `/api/leaves`, `/api/tickets`, `/api/attendance`, `/api/salary`,
-  `/api/requirements`; `config/db.js` exports `{ pool, testConnection }` and all modules destructure
-  `{ pool }`.
+  `/api/requirements`, `/api/manager`; `config/db.js` exports `{ pool, testConnection }` and all
+  modules destructure `{ pool }`.
 - **User Sync API** — `routes/userRoutes.js` → `POST /api/users/sync` body `{ users: [...] }`
   mirrors AsyncStorage user accounts into MySQL `users`/`companies` (FK-safe upsert, company
   provisioning, manager-email resolution) so task foreign keys resolve before task creation.
@@ -448,6 +466,20 @@ The theme flag was moved out of the old `ThemeContext` into the `theme` slice (s
   - Layering: `routes/leaveRoutes.js` → `controllers/leaveController.js` →
     `services/leaveService.js` → `config/db.js`; `utils/asyncHandler.js` +
     `utils/httpError.js` propagate errors.
+- **Manager API (new, folder `src/manager/`):**
+  - Requirements: `GET /api/manager/requirements?authorEmail=...`;
+    `POST /api/manager/requirements`; `PATCH|DELETE /api/manager/requirements/:id`;
+    `POST /api/manager/requirements/:id/milestones`;
+    `PATCH|DELETE /api/manager/requirements/:id/milestones/:milestoneId`;
+    `POST /api/manager/requirements/:id/broadcasts`.
+  - Team leaves: `GET /api/manager/leaves?managerEmail=...`;
+    `PATCH /api/manager/leaves/:id/approve|reject` body `{ managerEmail, comment }`
+    (comment required; stores reviewer + timestamp + overlap check).
+  - Team attendance: `GET /api/manager/attendance?managerEmail=...&date=YYYY-MM-DD`
+    (one aggregated record per direct report).
+  - Layering: `manager/managerRoutes.js` → `manager/managerController.js` →
+    `manager/managerService.js` → `config/db.js`. Existing DBs need
+    `src/manager/manager_upgrade.sql` for the leave-review columns.
 - **Employee API (HR Support Tickets):**
   - `GET /api/tickets?userEmail=...` → `{ data: [ { id, userId, userName, subject, explanation,
     date, status, createdAt, timeline: [ { sender, time, createdAt, message } ] } ] }`
@@ -475,17 +507,32 @@ The theme flag was moved out of the old `ThemeContext` into the `theme` slice (s
     09:00–17:00 and `al-001` is a historical punch for `employee2@grt.com`.
 - **Single leave type:** the annual/sick split was removed from the employee UI; a request
   carries no `type`. History renders a generic "Leave Request" label.
-- **Not yet built:** JWT/session tokens (the API trusts client-provided identifiers), manager
-  approve/reject endpoints, HR ticket management (status changes / HR replies), HR/Manager
-  attendance views, and the remaining manager/client domains. The manager `TeamLeaveRequestsScreen`
-  still reads AsyncStorage `@wms_leaves`; the HR screens (`HRTicketListScreen`,
-  `HRTicketDetailScreen`) still read `@wms_tickets`; HR/Manager attendance
-  (`CompanyAttendanceScreen`, `SalaryEstimatesScreen`, `TeamAttendanceScreen`) still reads
-  `@wms_attendance`.
+- **Not yet built:** JWT/session tokens (the API trusts client-provided identifiers), HR ticket
+  management (status changes / HR replies), HR attendance views, and the remaining HR/client
+  domains. The HR screens (`HRTicketListScreen`, `HRTicketDetailScreen`) still read `@wms_tickets`;
+  HR attendance (`CompanyAttendanceScreen`, `SalaryEstimatesScreen`) still reads `@wms_attendance`.
+  Manager requirements, team leaves and team attendance are fully DB-backed through
+  `/api/manager`.
 
 ---
 
 ## Changelog (append every change/pull/merge on `Umar`)
+
+- **2026-12-06** — **Manager backend moved into its own simple folder; manager requirements, team
+  leaves and team attendance are fully MySQL-backed.**
+  - New `workspaceManagement_backend/src/manager/`: `managerRoutes.js` → `managerController.js` →
+    `managerService.js`, plus `managerHelpers.js`, `manager_upgrade.sql` and a short README. Mounted
+    at `/api/manager`; shared client/employee routes stay in their original files.
+  - Manager endpoints: requirements (list/create/update/delete, milestones, broadcasts), team
+    leaves (list/approve/reject with required comment + reviewer/timestamp) and team attendance
+    (one aggregated record per direct report per day).
+  - Frontend: manager APIs now call `/api/manager/...`; shared manager logic lives in
+    `src/screens/manager/helpers/`. Deleted the unused AsyncStorage `requirementService.js`, removed
+    `@wms_requirements` / `SEED_REQUIREMENTS`, and removed unused helper exports.
+  - Applied `src/manager/manager_upgrade.sql` to the live DB (leave-review columns + missing
+    `attendance_logs.distance_meters`). Smoke-tested create/toggle/broadcast/lifecycle requirement,
+    approve/reject leave (409 on re-decide) and team attendance aggregation against MySQL; temp rows
+    cleaned up. Backend `node --check` and Babel parse on all changed frontend files pass.
 
 - **2026-12-06** — **Employee selfie verification for attendance (new feature).**
   - **Frontend (`AttendanceActionScreen.js`):** When an employee is inside the office geofence,

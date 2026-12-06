@@ -31,12 +31,11 @@ export const SEED_COMPANY = {
 // ---------------------------------------------------------------------------
 // MANAGER / SHARED DEMO SEEDS REMOVED.
 // Attendance logs, leave requests, tasks and client requirements now start
-// EMPTY and are built up at runtime by real users:
-//   - employees punch attendance (services/attendanceService.checkIn / checkOut)
-//   - employees submit leave (services/leaveService.applyLeave)
+// EMPTY and are stored in MySQL at runtime by real users:
+//   - employees punch attendance (services/attendanceApi)
+//   - employees submit leave (services/leaveApi)
 //   - managers create tasks (services/taskApi.createTask)
-//   - managers create client requirements (services/requirementService.addRequirement)
-// This removes all pre-filled demo data associated with the demo manager.
+//   - managers create client requirements (manager backend API)
 // ---------------------------------------------------------------------------
 export const SEED_ATTENDANCE = [];
 
@@ -67,5 +66,3 @@ export const SEED_HR_TICKETS = [];
 export const SEED_LEAVES = [];
 
 export const SEED_TASKS = [];
-
-export const SEED_REQUIREMENTS = [];

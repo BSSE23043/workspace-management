@@ -5,187 +5,140 @@ import {
   StyleSheet,
   SectionList,
   Alert,
+  Share,
 } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/useTheme';
-import storageService, { STORAGE_KEYS } from '../../services/storageService';
-import { loadLeaves } from '../../services/leaveService';
-import { loadAttendance } from '../../services/attendanceService';
+import { fetchCompanyUsersApi } from '../../services/api';
+import {
+  fetchTeamAttendance,
+  fetchTeamAttendanceCsv,
+} from '../../services/attendanceApi';
 import HeaderBar from '../../components/common/HeaderBar';
 import Icon from '../../components/common/Icon';
 import CardButton from '../../components/common/CardButton';
 
 import DatePickerModal from '../../components/common/DatePickerModal';
+import {
+  addDays,
+  buildAttendanceFilters,
+  buildAttendanceSections,
+  buildTeamAttendanceGroups,
+  formatDisplayDate,
+  getDirectReports,
+  todayStr,
+} from './helpers';
 
 export const TeamAttendanceScreen = ({ navigation }) => {
   const { currentUser } = useAuth();
   const { getRolePalette } = useTheme();
   const palette = getRolePalette('MANAGER');
 
-  // Users are loaded from AsyncStorage (Redux no longer stores the user list)
-  const [users, setUsers] = useState([]);
-  useEffect(() => {
-    (async () => {
-      const storedUsers = await storageService.getItem(STORAGE_KEYS.USERS, []);
-      setUsers(storedUsers);
-    })();
-  }, []);
-
-  // Punch logs & leaves are NOT in Redux anymore — read them from AsyncStorage
-  // on mount and refresh on focus so the "On Leave" / "Absent" sections stay
-  // accurate. isDataLoaded waits for that first read so no teammate flashes as
-  // absent while the data is still loading.
-  const [leaves, setLeaves] = useState([]);
-  const [logs, setLogs] = useState([]);
-  const [isDataLoaded, setIsDataLoaded] = useState(false);
-  useEffect(() => {
-    const load = async () => {
-      setLeaves(await loadLeaves());
-      setLogs(await loadAttendance());
-      setIsDataLoaded(true);
-    };
-    load();
-    const unsubscribe = navigation.addListener('focus', load);
-    return () => unsubscribe();
-  }, [navigation]);
-
-  const todayStr = new Date().toISOString().split('T')[0];
-  const [selectedDate, setSelectedDate] = useState(todayStr);
+  const today = todayStr();
+  const [selectedDate, setSelectedDate] = useState(today);
   const [activeFilter, setActiveFilter] = useState('ALL');
   const [calendarVisible, setCalendarVisible] = useState(false);
 
-  // Shift a "YYYY-MM-DD" string by a number of days (for the day stepper).
-  const shiftDate = (dateStr, delta) => {
-    const d = new Date(dateStr);
-    d.setDate(d.getDate() + delta);
-    return d.toISOString().split('T')[0];
-  };
+  // The team roster and selected day's punches come from the backend.
+  // The effect re-runs when the manager steps to another date.
+  const [users, setUsers] = useState([]);
+  const [logs, setLogs] = useState([]);
+  const [isDataLoaded, setIsDataLoaded] = useState(false);
+  const [loadError, setLoadError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const load = async () => {
+      const managerEmail = currentUser?.email;
+      const results = await Promise.allSettled([
+        fetchCompanyUsersApi(currentUser?.companyId),
+        managerEmail
+          ? fetchTeamAttendance(managerEmail, selectedDate)
+          : Promise.resolve([]),
+      ]);
+
+      if (cancelled) return;
+
+      const [usersResult, logsResult] = results;
+      setUsers(usersResult.status === 'fulfilled' ? usersResult.value : []);
+      setLogs(logsResult.status === 'fulfilled' ? logsResult.value : []);
+      const failedParts = [];
+      if (usersResult.status === 'rejected') failedParts.push('team roster');
+      if (logsResult.status === 'rejected') failedParts.push('attendance');
+      setLoadError(
+        failedParts.length > 0
+          ? `Could not load ${failedParts.join(' and ')} from the database.`
+          : ''
+      );
+      setIsDataLoaded(true);
+    };
+
+    load();
+    const unsubscribe = navigation.addListener('focus', load);
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [navigation, currentUser?.companyId, currentUser?.email, selectedDate]);
 
   // The team = employees whose reporting line points to this manager.
-  const myTeam = useMemo(() => {
-    return users.filter((u) => u.managerId === currentUser?.id);
-  }, [users, currentUser]);
-
-  // Real attendance logs for the selected day.
-  const dayLogs = useMemo(
-    () => logs.filter((l) => l.date === selectedDate),
-    [logs, selectedDate]
+  const myTeam = useMemo(
+    () => getDirectReports(users, currentUser?.id),
+    [users, currentUser?.id]
   );
 
-  const isPresent = (uid) =>
-    dayLogs.some(
-      (l) => l.userId === uid && (l.status === 'PRESENT' || l.status === 'CORRECTED_PRESENT')
-    );
-
-  const isOnLeave = (uid) =>
-    leaves.some(
-      (l) =>
-        l.userId === uid &&
-        l.status === 'APPROVED' &&
-        selectedDate >= l.startDate &&
-        selectedDate <= l.endDate
-    );
-
-  const presentTeam = useMemo(() => myTeam.filter((u) => isPresent(u.id)), [myTeam, dayLogs]);
-  const onLeaveTeam = useMemo(
-    () => myTeam.filter((u) => !isPresent(u.id) && isOnLeave(u.id)),
-    [myTeam, dayLogs, leaves]
-  );
-  const absentTeam = useMemo(
-    () => myTeam.filter((u) => !isPresent(u.id) && !isOnLeave(u.id)),
-    [myTeam, dayLogs, leaves]
+  // Show team members with a recorded punch separately from those without one.
+  const groups = useMemo(
+    () =>
+      buildTeamAttendanceGroups({
+        team: myTeam,
+        logs,
+        date: selectedDate,
+      }),
+    [myTeam, logs, selectedDate]
   );
 
-  const filterPills = [
-    { id: 'ALL', label: 'All', count: myTeam.length },
-    { id: 'PRESENT', label: 'Present', count: presentTeam.length },
-    { id: 'LEAVE', label: 'On Leave', count: onLeaveTeam.length },
-    { id: 'ABSENT', label: 'Absent', count: absentTeam.length },
-  ];
+  const filterPills = useMemo(
+    () => buildAttendanceFilters(groups, myTeam.length),
+    [groups, myTeam.length]
+  );
 
-  const sections = useMemo(() => {
-    const res = [];
-    if ((activeFilter === 'ALL' || activeFilter === 'PRESENT') && presentTeam.length > 0) {
-      res.push({
-        title: `CHECKED-IN & ACTIVE (${presentTeam.length})`,
-        data: presentTeam.map((u) => {
-          const log = dayLogs.find((l) => l.userId === u.id);
-          return {
-            id: u.id,
-            name: u.name,
-            title: u.title,
-            checkIn: log?.checkInTime || 'Checked In',
-            status: 'PRESENT',
-            distance: log?.distanceMeters != null ? `${log.distanceMeters}m` : '—',
-          };
-        }),
-        accent: '#16A34A',
-      });
-    }
-    if ((activeFilter === 'ALL' || activeFilter === 'LEAVE') && onLeaveTeam.length > 0) {
-      res.push({
-        title: `ON APPROVED LEAVE (${onLeaveTeam.length})`,
-        data: onLeaveTeam.map((u) => ({
-          id: u.id,
-          name: u.name,
-          title: u.title,
-          checkIn: 'Approved Leave',
-          status: 'ON_LEAVE',
-          distance: 'Excused',
-        })),
-        accent: '#2563EB',
-      });
-    }
-    if ((activeFilter === 'ALL' || activeFilter === 'ABSENT') && absentTeam.length > 0) {
-      res.push({
-        title: `UNEXCUSED ABSENT (${absentTeam.length})`,
-        data: absentTeam.map((u) => ({
-          id: u.id,
-          name: u.name,
-          title: u.title,
-          checkIn: 'No Punch Recorded',
-          status: 'ABSENT',
-          distance: '—',
-        })),
-        accent: '#DC2626',
-      });
-    }
-    return res;
-  }, [presentTeam, onLeaveTeam, absentTeam, dayLogs, activeFilter]);
+  const sections = useMemo(
+    () => buildAttendanceSections({ groups, activeFilter }),
+    [groups, activeFilter]
+  );
 
-  const handleExportReport = () => {
-    Alert.alert(
-      'Export Daily Team Attendance Report',
-      `Attendance summary CSV/PDF for ${selectedDate} has been compiled for ${myTeam.length} team member(s).`,
-      [{ text: 'OK' }]
-    );
+  const handleExportReport = async () => {
+    try {
+      const csv = await fetchTeamAttendanceCsv(currentUser?.email, selectedDate);
+      await Share.share({
+        title: `Team attendance ${selectedDate}.csv`,
+        message: csv,
+      });
+    } catch (error) {
+      Alert.alert(
+        'Attendance Export Error',
+        error.message || 'The attendance CSV could not be generated.'
+      );
+    }
   };
 
-  const formattedDisplayDate = useMemo(() => {
-    if (selectedDate === todayStr) return 'Today';
-    const p = selectedDate.split('-');
-    if (p.length === 3) {
-      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      return `${months[parseInt(p[1], 10) - 1]} ${parseInt(p[2], 10)}, ${p[0]}`;
-    }
-    return selectedDate;
-  }, [selectedDate, todayStr]);
+  const formattedDisplayDate = useMemo(
+    () => formatDisplayDate(selectedDate, today),
+    [selectedDate, today]
+  );
 
   const renderItem = ({ item }) => {
     const pillStyle =
       item.status === 'PRESENT'
         ? styles.pillGreen
-        : item.status === 'ABSENT'
-        ? styles.pillRed
-        : styles.pillBlue;
+        : styles.pillRed;
     const textStyle =
       item.status === 'PRESENT'
         ? styles.textGreen
-        : item.status === 'ABSENT'
-        ? styles.textRed
-        : styles.textBlue;
-    const label =
-      item.status === 'PRESENT' ? 'PRESENT' : item.status === 'ABSENT' ? 'ABSENT' : 'ON LEAVE';
+        : styles.textRed;
+    const label = item.status === 'PRESENT' ? 'PRESENT' : 'ABSENT';
 
     return (
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}>
@@ -213,7 +166,7 @@ export const TeamAttendanceScreen = ({ navigation }) => {
     );
   };
 
-  // Wait for the first AsyncStorage read before rendering the day's sections.
+  // Wait for the first database read before rendering the day's sections.
   if (!isDataLoaded) {
     return <View style={[styles.container, { backgroundColor: palette.background }]} />;
   }
@@ -230,7 +183,7 @@ export const TeamAttendanceScreen = ({ navigation }) => {
       {/* Date Stepper with Calendar Launcher */}
       <View style={[styles.dateBar, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}>
         <CardButton
-          onPress={() => setSelectedDate(shiftDate(selectedDate, -1))}
+          onPress={() => setSelectedDate(addDays(selectedDate, -1))}
           accessibilityLabel="Previous Day"
         >
           <Text style={styles.stepperArrow}>&lt;</Text>
@@ -248,7 +201,7 @@ export const TeamAttendanceScreen = ({ navigation }) => {
         </CardButton>
 
         <CardButton
-          onPress={() => setSelectedDate(shiftDate(selectedDate, 1))}
+          onPress={() => setSelectedDate(addDays(selectedDate, 1))}
           accessibilityLabel="Next Day"
         >
           <Text style={styles.stepperArrow}>&gt;</Text>
@@ -256,7 +209,7 @@ export const TeamAttendanceScreen = ({ navigation }) => {
 
         <CardButton
           style={[styles.todayTag, { backgroundColor: palette.primary }]}
-          onPress={() => setSelectedDate(todayStr)}
+          onPress={() => setSelectedDate(today)}
         >
           <Text style={styles.todayTagText}>Today</Text>
         </CardButton>
@@ -311,10 +264,19 @@ export const TeamAttendanceScreen = ({ navigation }) => {
         )}
         stickySectionHeadersEnabled
         contentContainerStyle={styles.listContent}
+        ListHeaderComponent={
+          loadError ? (
+            <View style={styles.loadErrorBox}>
+              <Text style={styles.loadErrorText}>{loadError}</Text>
+            </View>
+          ) : null
+        }
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
             <Text style={[styles.emptyText, { color: palette.textSecondary }]}>
-              {myTeam.length === 0
+              {loadError
+                ? 'Attendance could not be loaded. Try again when the backend is available.'
+                : myTeam.length === 0
                 ? 'No team members are assigned to you yet.'
                 : 'No attendance records for this date.'}
             </Text>
@@ -331,7 +293,7 @@ export const TeamAttendanceScreen = ({ navigation }) => {
         >
           <Icon name="document-text" size={16} color="#FFFFFF" />
           <Text style={styles.exportBtnText}>
-            Export Daily Team Attendance Report (PDF/CSV)
+            Share Daily Team Attendance CSV
           </Text>
         </CardButton>
       </View>
@@ -400,6 +362,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 80,
   },
+  loadErrorBox: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FCA5A5',
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 10,
+    marginTop: 8,
+    marginBottom: 10,
+  },
+  loadErrorText: {
+    color: '#B91C1C',
+    fontSize: 12,
+    fontWeight: '600',
+  },
   sectionHeader: {
     paddingVertical: 8,
   },
@@ -441,14 +417,12 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   pillGreen: { backgroundColor: '#DCFCE7' },
-  pillBlue: { backgroundColor: '#DBEAFE' },
   pillRed: { backgroundColor: '#FEE2E2' },
   statusText: {
     fontSize: 10,
     fontWeight: '800',
   },
   textGreen: { color: '#16A34A' },
-  textBlue: { color: '#1D4ED8' },
   textRed: { color: '#DC2626' },
   cardBottom: {
     flexDirection: 'row',

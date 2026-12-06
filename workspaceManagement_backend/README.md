@@ -61,6 +61,13 @@ schema has been imported.
 5. **Check it is running:** open `http://localhost:5000/api/health` — it should
    return `{"status":"ok","database":"connected"}`.
 
+## Manager portal
+
+Manager-specific backend files sit alongside the shared routes, controllers,
+services, and utilities, with a `manager` prefix.
+See the [manager backend guide](../documentation/manager_backend.md) for its
+endpoints and database upgrade instructions.
+
 ## 2. Connect the mobile app
 
 The API base URL lives in:
