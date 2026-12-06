@@ -51,8 +51,3 @@ export const formatDisplayDate = (dateStr, referenceToday = todayStr()) => {
 
   return `${MONTHS[Number(month) - 1] || month} ${Number(day)}, ${year}`;
 };
-
-export const isWithinRange = (dateStr, startDate, endDate) =>
-  Boolean(dateStr && startDate && endDate) &&
-  dateStr >= startDate &&
-  dateStr <= endDate;
