@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -16,13 +16,30 @@ import Icon from '../../components/common/Icon';
 import CardButton from '../../components/common/CardButton';
 import { getAvatarSource } from '../../assets/images';
 import { pickProfilePictureFromGallery } from '../../utils/imagePicker';
+import { loadManagerPreferences, saveManagerPreference } from './helpers';
 
 export const ManagerProfileScreen = ({ navigation }) => {
   const { currentUser, updateCurrentUser, logout } = useAuth();
   const { getRolePalette, isDark, toggleTheme } = useTheme();
   const palette = getRolePalette('MANAGER');
 
+  // Device-only UI preference: persisted in AsyncStorage, never sent to MySQL.
   const [soundOnTasks, setSoundOnTasks] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    loadManagerPreferences().then((prefs) => {
+      if (active) setSoundOnTasks(prefs.soundOnTasks !== false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSoundOnTasksChange = (value) => {
+    setSoundOnTasks(value);
+    saveManagerPreference({ soundOnTasks: value });
+  };
 
   // Opens the device gallery to pick a new profile picture (DP).
   const handleChangeDp = () => {
@@ -129,7 +146,7 @@ export const ManagerProfileScreen = ({ navigation }) => {
             </View>
             <Switch
               value={soundOnTasks}
-              onValueChange={setSoundOnTasks}
+              onValueChange={handleSoundOnTasksChange}
               trackColor={{ false: '#CBD5E1', true: '#BFDBFE' }}
               thumbColor={soundOnTasks ? '#1D4ED8' : '#94A3B8'}
             />

@@ -1,7 +1,9 @@
 import request from './apiClient';
 
 export const fetchMyAttendance = async (userEmail) => {
-  const payload = await request(`/attendance?userEmail=${encodeURIComponent(userEmail)}`);
+  const payload = await request(
+    `/attendance?userEmail=${encodeURIComponent(userEmail)}`
+  );
   return payload && Array.isArray(payload.data) ? payload.data : [];
 };
 
@@ -28,7 +30,11 @@ export const checkOutOfShift = async ({ userEmail, latitude, longitude }) => {
   return payload && payload.data ? payload.data : null;
 };
 
-export const fetchSalaryConfig = async (userEmail) => {
-  const payload = await request(`/salary?userEmail=${encodeURIComponent(userEmail)}`);
-  return payload ? payload.data : { companyWide: {}, overrides: {} };
+// Manager view: only the direct reports of `managerEmail` for one day.
+export const fetchTeamAttendance = async (managerEmail, date) => {
+  const query = `managerEmail=${encodeURIComponent(managerEmail)}${
+    date ? `&date=${encodeURIComponent(date)}` : ''
+  }`;
+  const payload = await request(`/manager/attendance?${query}`);
+  return payload && Array.isArray(payload.data) ? payload.data : [];
 };

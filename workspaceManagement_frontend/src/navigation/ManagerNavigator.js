@@ -9,7 +9,6 @@ import ManagerDashboardScreen from '../screens/manager/ManagerDashboardScreen';
 import TeamAttendanceScreen from '../screens/manager/TeamAttendanceScreen';
 import TaskManagementScreen from '../screens/manager/TaskManagementScreen';
 import RequirementCoordinationScreen from '../screens/manager/RequirementCoordinationScreen';
-import TeamLeaveRequestsScreen from '../screens/manager/TeamLeaveRequestsScreen';
 import TaskDetailScreen from '../screens/manager/TaskDetailScreen';
 import ManagerProfileScreen from '../screens/manager/ManagerProfileScreen';
 
@@ -56,7 +55,6 @@ export const ManagerNavigator = () => {
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       <Stack.Screen name="ManagerTabs" component={ManagerTabs} />
-      <Stack.Screen name="TeamLeaveRequests" component={TeamLeaveRequestsScreen} />
       <Stack.Screen name="TaskDetail" component={TaskDetailScreen} />
       <Stack.Screen name="RequirementCoordination" component={RequirementCoordinationScreen} />
       <Stack.Screen name="ManagerProfile" component={ManagerProfileScreen} />

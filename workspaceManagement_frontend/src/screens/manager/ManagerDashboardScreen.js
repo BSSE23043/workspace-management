@@ -9,93 +9,119 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/useTheme';
 import { fetchCompanyUsersApi } from '../../services/api';
 import { loadTasks } from '../../services/taskApi';
-import { loadRequirements } from '../../services/requirementService';
-import { loadAttendance } from '../../services/attendanceService';
+import { fetchManagerRequirements } from '../../services/requirementApi';
+import { fetchTeamAttendance } from '../../services/attendanceApi';
 import HeaderBar from '../../components/common/HeaderBar';
 import Icon from '../../components/common/Icon';
 import CardButton from '../../components/common/CardButton';
+import { todayStr, buildDashboardMetrics } from './helpers';
 
 export const ManagerDashboardScreen = ({ navigation }) => {
   const { currentUser } = useAuth();
   const { getRolePalette } = useTheme();
   const palette = getRolePalette('MANAGER');
 
-  // Tasks, requirements & punch logs are read when this screen mounts, and
-  // again every time it regains focus (tab screens stay mounted, so focus is
-  // what keeps data fresh). Tasks now come from MySQL via the backend API.
+  // Everything the dashboard needs comes from MySQL: users, tasks,
+  // requirements and today's team punches. Reload on focus so the KPIs stay
+  // fresh while the tab remains mounted.
+  const [users, setUsers] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [requirements, setRequirements] = useState([]);
   const [logs, setLogs] = useState([]);
-  const [taskError, setTaskError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [isDataLoaded, setIsDataLoaded] = useState(false);
+
   useEffect(() => {
+    let cancelled = false;
+
     const loadData = async () => {
-      try {
-        setTasks(await loadTasks({ companyId: currentUser?.companyId }));
-        setTaskError('');
-      } catch (err) {
-        setTaskError(err.message || 'Could not load tasks from the database.');
+      const companyId = currentUser?.companyId;
+      const managerEmail = currentUser?.email;
+      const today = todayStr();
+
+      const results = await Promise.allSettled([
+        fetchCompanyUsersApi(companyId),
+        loadTasks({ companyId }),
+        managerEmail
+          ? fetchManagerRequirements(managerEmail)
+          : Promise.resolve([]),
+        managerEmail
+          ? fetchTeamAttendance(managerEmail, today)
+          : Promise.resolve([]),
+      ]);
+
+      if (cancelled) return;
+
+      const [usersResult, tasksResult, requirementsResult, attendanceResult] =
+        results;
+
+      const failedParts = [];
+      if (usersResult.status === 'fulfilled') {
+        setUsers(usersResult.value);
+      } else {
+        setUsers([]);
+        failedParts.push('team roster');
       }
 
-      const storedRequirements = await loadRequirements();
-      const storedLogs = await loadAttendance();
-      setRequirements(storedRequirements);
-      setLogs(storedLogs);
+      if (tasksResult.status === 'fulfilled') {
+        setTasks(tasksResult.value);
+      } else {
+        setTasks([]);
+        failedParts.push('tasks');
+      }
+
+      if (requirementsResult.status === 'fulfilled') {
+        setRequirements(requirementsResult.value);
+      } else {
+        setRequirements([]);
+        failedParts.push('requirements');
+      }
+
+      if (attendanceResult.status === 'fulfilled') {
+        setLogs(attendanceResult.value);
+      } else {
+        setLogs([]);
+        failedParts.push('attendance');
+      }
+
+      setLoadError(
+        failedParts.length > 0
+          ? `Could not load ${failedParts.join(', ')} from the database.`
+          : ''
+      );
       setIsDataLoaded(true);
     };
+
     loadData();
     const unsubscribe = navigation.addListener('focus', loadData);
-    return () => unsubscribe();
-  }, [navigation, currentUser?.companyId]);
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [navigation, currentUser?.companyId, currentUser?.email]);
 
-  // The manager's team = employee users whose reporting line points to this
-  // manager (managerId). Users live in AsyncStorage (single source of truth).
-  const [users, setUsers] = useState([]);
-  useEffect(() => {
-    (async () => {
-      try {
-        setUsers(await fetchCompanyUsersApi(currentUser?.companyId));
-      } catch (e) {
-        setUsers([]);
-      }
-    })();
-  }, [currentUser?.companyId]);
-
-  const myTeam = useMemo(
-    () => users.filter((u) => u.managerId === currentUser?.id),
-    [users, currentUser]
-  );
-  const teamIds = useMemo(() => myTeam.map((u) => u.id), [myTeam]);
-
-  // Only tasks assigned to this manager's team count toward the team KPIs.
-  const teamTasks = useMemo(
+  const today = todayStr();
+  const metrics = useMemo(
     () =>
-      tasks.filter(
-        (t) =>
-          teamIds.includes(t.assignedToId) ||
-          (Array.isArray(t.assignedToIds) && t.assignedToIds.some((id) => teamIds.includes(id)))
-      ),
-    [tasks, teamIds]
+      buildDashboardMetrics({
+        users,
+        managerId: currentUser?.id,
+        tasks,
+        logs,
+        requirements,
+        date: today,
+      }),
+    [users, currentUser?.id, tasks, logs, requirements, today]
   );
+  const {
+    myTeam,
+    teamTasks,
+    conflictingTasks,
+    presentCount,
+    requirementsCount,
+  } = metrics;
 
-  // Compute dual-deadline conflicts using useMemo
-  const conflictingTasks = useMemo(() => {
-    return teamTasks.filter((t) => t.hasConflict || t.bufferDays < 0);
-  }, [teamTasks]);
-
-  // Team presence for today comes from real check-in logs (no demo numbers).
-  const todayStr = new Date().toISOString().split('T')[0];
-  const presentCount = useMemo(() => {
-    return logs.filter(
-      (l) =>
-        l.date === todayStr &&
-        teamIds.includes(l.userId) &&
-        (l.status === 'PRESENT' || l.status === 'CORRECTED_PRESENT')
-    ).length;
-  }, [logs, teamIds, todayStr]);
-
-  // Wait for the first AsyncStorage read so the KPIs don't flash "0" while
-  // the real numbers are still loading.
+  // Wait for the first load so the KPIs don't flash "0" meanwhile.
   if (!isDataLoaded) {
     return <View style={[styles.container, { backgroundColor: palette.background }]} />;
   }
@@ -158,14 +184,14 @@ export const ManagerDashboardScreen = ({ navigation }) => {
           </View>
 
           <View style={[styles.kpiCard, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}>
-            <Text style={[styles.kpiValue, { color: '#4338CA' }]}>{requirements.length}</Text>
+            <Text style={[styles.kpiValue, { color: '#4338CA' }]}>{requirementsCount}</Text>
             <Text style={[styles.kpiLabel, { color: palette.textSecondary }]}>Requirements</Text>
           </View>
         </View>
 
-        {taskError ? (
+        {loadError ? (
           <Text style={styles.dataErrorText}>
-            Task database unavailable: {taskError}
+            Database unavailable: {loadError}
           </Text>
         ) : null}
 
@@ -187,10 +213,6 @@ export const ManagerDashboardScreen = ({ navigation }) => {
             </View>
             <Icon name="chevron-forward" size={16} color="#94A3B8" />
           </CardButton>
-
-          {/* "Leave Review & Approvals" row removed from the dashboard —
-              the Team & Leave screen itself is still reachable from the
-              Team Attendance row and the manager drawer. */}
 
           <CardButton
             style={[styles.controlRow, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}
