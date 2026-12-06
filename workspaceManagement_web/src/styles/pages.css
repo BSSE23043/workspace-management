@@ -238,3 +238,41 @@
 .milestone-list input { width: 16px; height: 16px; accent-color: var(--success); }
 .milestone-list li.is-done span { text-decoration: line-through; color: var(--text-muted); }
 .timeline-client { border-left-color: var(--info); }
+
+/* ---------- Employee portal ---------- */
+.welcome-line { font-size: 18px; font-weight: 800; margin-bottom: 14px; }
+.card-link { display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: inherit; transition: border-color 0.15s; }
+.card-link:hover { border-color: var(--primary); }
+.card-link-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 14px; }
+.card-link-head > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.salary-amount { font-size: 26px; font-weight: 800; color: var(--primary); }
+.action-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 6px; }
+.action-tile { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 8px; background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius-lg); box-shadow: var(--shadow); text-decoration: none; color: inherit; font-size: 12px; font-weight: 700; text-align: center; transition: border-color 0.15s; }
+.action-tile:hover { border-color: var(--primary); }
+.action-tile-icon { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 10px; }
+.action-tile-icon.tone-info { background: var(--info-soft); color: var(--info); }
+.action-tile-icon.tone-warning { background: var(--warning-soft); color: var(--warning); }
+.action-tile-icon.tone-success { background: var(--success-soft); color: var(--success); }
+.attendance-map { position: relative; }
+.attendance-map .map-preview { margin-bottom: 0; }
+.attendance-pin { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; color: #fff; font-size: 12px; font-weight: 700; box-shadow: var(--shadow); pointer-events: none; }
+.attendance-pin.is-inside { background: var(--success); }
+.attendance-pin.is-outside { background: var(--danger); }
+.geofence-card { border-radius: var(--radius-lg); border: 1px solid; padding: 14px; }
+.geofence-card > strong { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.geofence-card.is-inside { background: var(--success-soft); border-color: var(--success); color: var(--success); }
+.geofence-card.is-outside { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
+.geofence-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 16px; margin: 12px 0 0; }
+.geofence-grid dt { font-size: 11px; font-weight: 600; color: var(--text-secondary); }
+.geofence-grid dd { margin: 0; font-weight: 700; color: var(--text-primary); }
+.shift-line { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.salary-hero { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 16px; border-radius: var(--radius-lg); background: var(--primary); color: #fff; text-align: center; margin-bottom: 8px; }
+.salary-hero > span { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; opacity: 0.85; }
+.salary-hero > strong { font-size: 32px; font-weight: 800; }
+.telemetry-cards > div { background: var(--card); border: 1px solid var(--card-border); box-shadow: var(--shadow); padding: 16px 6px; }
+.task-pick { width: 100%; text-align: left; font: inherit; cursor: pointer; }
+.task-pick.is-selected { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); background: var(--primary-light); }
+@media (max-width: 560px) {
+  .action-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .geofence-grid { grid-template-columns: 1fr; }
+}

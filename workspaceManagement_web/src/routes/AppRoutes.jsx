@@ -25,6 +25,12 @@ import ManagerProfilePage from '../pages/manager/ManagerProfilePage';
 import TaskManagementPage from '../pages/manager/TaskManagementPage';
 import TaskDetailPage from '../pages/manager/TaskDetailPage';
 import RequirementCoordinationPage from '../pages/manager/RequirementCoordinationPage';
+import EmployeeDashboardPage from '../pages/employee/EmployeeDashboardPage';
+import AttendancePage from '../pages/employee/AttendancePage';
+import MySalaryPage from '../pages/employee/MySalaryPage';
+import WorkAndRequestsPage from '../pages/employee/WorkAndRequestsPage';
+import MyTicketDetailPage from '../pages/employee/MyTicketDetailPage';
+import EmployeeProfilePage from '../pages/employee/EmployeeProfilePage';
 
 const P = (title, mirrors, step) => <Placeholder title={title} mirrors={mirrors} step={step} />;
 
@@ -76,12 +82,12 @@ const AppRoutes = () => (
 
     {/* EMPLOYEE — EmployeeNavigator */}
     <Route path="/employee" element={<RequireRole role="EMPLOYEE" />}>
-      <Route index element={P('My Workspace', 'EmployeeDashboardScreen', 9)} />
-      <Route path="attendance" element={P('Attendance', 'AttendanceActionScreen', 9)} />
-      <Route path="salary" element={P('My Salary Estimate', 'MySalaryEstimateScreen', 9)} />
-      <Route path="requests" element={P('Work & Requests', 'WorkAndRequestsHubScreen', 9)} />
-      <Route path="tickets/:ticketId" element={P('Ticket Detail', 'MyHRTicketDetailScreen', 9)} />
-      <Route path="profile" element={P('My Profile', 'EmployeeProfileScreen', 9)} />
+      <Route index element={<EmployeeDashboardPage />} />
+      <Route path="attendance" element={<AttendancePage />} />
+      <Route path="salary" element={<MySalaryPage />} />
+      <Route path="requests" element={<WorkAndRequestsPage />} />
+      <Route path="tickets/:ticketId" element={<MyTicketDetailPage />} />
+      <Route path="profile" element={<EmployeeProfilePage />} />
     </Route>
 
     {/* CLIENT — ClientNavigator */}
