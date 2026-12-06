@@ -1,0 +1,50 @@
+/* ---------- Shared page patterns ---------- */
+.split { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; gap: 18px; align-items: start; }
+@media (max-width: 1000px) { .split { grid-template-columns: 1fr; } }
+.list-padded { padding: 4px 18px 8px; }
+.list-item-accent { font-size: 12px; font-weight: 700; color: var(--primary); }
+:root[data-theme='dark'] .list-item-accent { color: var(--info); }
+.icon-btn-danger { color: var(--danger); }
+.icon-btn-danger:hover { background: var(--danger-soft); border-color: transparent; }
+
+/* welcome card */
+.welcome-card { display: flex; gap: 16px; align-items: flex-start; }
+.welcome-card h2 { font-size: 17px; font-weight: 800; margin-bottom: 4px; }
+.welcome-icon { width: 48px; height: 48px; border-radius: 12px; background: var(--primary); color: #fff; display: grid; place-items: center; flex-shrink: 0; }
+:root[data-theme='dark'] .welcome-icon { background: #334155; }
+
+/* numbered steps */
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.steps li { display: flex; gap: 12px; align-items: flex-start; font-size: 13px; }
+.step-badge { width: 24px; height: 24px; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 800; font-size: 12px; display: grid; place-items: center; flex-shrink: 0; }
+:root[data-theme='dark'] .step-badge { background: #334155; }
+
+/* module shortcut cards */
+.module-card { display: flex; align-items: center; gap: 14px; padding: 16px; background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius-lg); box-shadow: var(--shadow); text-decoration: none; margin-bottom: 12px; transition: border-color 0.15s; }
+.module-card:hover { border-color: var(--primary); }
+.module-card > span:nth-child(2) { flex: 1; }
+.module-icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--primary-light); color: var(--primary); flex-shrink: 0; }
+:root[data-theme='dark'] .module-icon { background: var(--input-bg); }
+.module-title { display: block; font-weight: 700; }
+.module-desc { display: block; font-size: 12px; color: var(--text-secondary); }
+
+/* credentials box */
+.credential-box { margin: 0; border: 1px dashed var(--input-border); border-radius: var(--radius); padding: 10px 14px; background: var(--input-bg); }
+.credential-box div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 13px; }
+.credential-box dt { color: var(--text-secondary); }
+.credential-box dd { margin: 0; font-weight: 700; font-family: ui-monospace, Consolas, monospace; }
+
+/* ---------- Profiles ---------- */
+.profile-layout { display: grid; grid-template-columns: 300px 1fr; gap: 18px; align-items: start; }
+@media (max-width: 900px) { .profile-layout { grid-template-columns: 1fr; } }
+.profile-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; }
+.profile-avatar .avatar { box-shadow: 0 0 0 3px var(--primary); }
+.profile-name { font-size: 18px; font-weight: 800; }
+.profile-role { margin-bottom: 6px; }
+.locked-list { margin: 0; }
+.locked-row { display: grid; grid-template-columns: 170px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--divider); font-size: 13px; }
+.locked-row:last-child { border-bottom: 0; }
+.locked-row dt { color: var(--text-secondary); }
+.locked-row dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .locked-row { grid-template-columns: 1fr auto; } .locked-row dt { grid-column: 1 / -1; } }
+.locked-note { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--text-muted); margin-top: 10px; }

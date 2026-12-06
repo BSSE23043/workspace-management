@@ -3,6 +3,9 @@ import { HomeRedirect, RequireRole } from './guards';
 import LoginPage from '../pages/auth/LoginPage';
 import NotFoundPage from '../pages/NotFoundPage';
 import Placeholder from './Placeholder';
+import SuperAdminDashboardPage from '../pages/superAdmin/SuperAdminDashboardPage';
+import CompanyAdminsPage from '../pages/superAdmin/CompanyAdminsPage';
+import SuperAdminProfilePage from '../pages/superAdmin/SuperAdminProfilePage';
 
 const P = (title, mirrors, step) => <Placeholder title={title} mirrors={mirrors} step={step} />;
 
@@ -15,9 +18,9 @@ const AppRoutes = () => (
 
     {/* SUPER_ADMIN — SuperAdminNavigator */}
     <Route path="/super-admin" element={<RequireRole role="SUPER_ADMIN" />}>
-      <Route index element={P('Platform Dashboard', 'SuperAdminDashboardScreen', 4)} />
-      <Route path="admins" element={P('Company Admins', 'CompanyAdminsScreen', 4)} />
-      <Route path="profile" element={P('Profile', 'SuperAdminProfileScreen', 4)} />
+      <Route index element={<SuperAdminDashboardPage />} />
+      <Route path="admins" element={<CompanyAdminsPage />} />
+      <Route path="profile" element={<SuperAdminProfilePage />} />
     </Route>
 
     {/* ADMIN — AdminDrawerNavigator */}

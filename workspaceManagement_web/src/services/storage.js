@@ -8,6 +8,7 @@ export const STORAGE_KEYS = {
   SALARY_CONFIG: '@wms_salary_config',
   THEME_PREFERENCE: '@wms_theme_preference',
   AUTH_SESSION: '@wms_auth_current_user',
+  AVATARS: '@wms_avatars',
 };
 
 export const getItem = (key, fallback = null) => {

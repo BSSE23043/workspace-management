@@ -2,13 +2,16 @@ import { createContext, useCallback, useContext, useMemo, useState } from 'react
 import { loginUser, updateUserProfile } from '../services/authApi';
 import { isValidEmail, isValidPassword } from '../utils/validation';
 import { SUPER_ADMIN_EMAIL, SUPER_ADMIN_PASSWORD, SUPER_ADMIN_USER } from '../utils/superAdminConfig';
-import { STORAGE_KEYS } from '../services/storage';
+import { getItem, setItem, STORAGE_KEYS } from '../services/storage';
 
 // Web port of the mobile AuthContext.
 // Differences from mobile (which keeps the session in memory only):
 //  - "Remember this device" ON  -> session saved in localStorage (survives restarts)
 //  - "Remember this device" OFF -> session saved in sessionStorage (ends with the tab)
 //  - the password the backend echoes back is never stored
+//  - display pictures are kept per account in this browser (like the mobile
+//    app, whose DP is a device-local file URI): users.avatar_key is a
+//    VARCHAR(255) and cannot hold an uploaded image
 const AuthContext = createContext(null);
 const KEY = STORAGE_KEYS.AUTH_SESSION;
 
@@ -49,6 +52,16 @@ export const AuthProvider = ({ children }) => {
       return false;
     }
   });
+
+  const [avatars, setAvatars] = useState(() => getItem(STORAGE_KEYS.AVATARS, {}) || {});
+
+  const setOwnAvatar = useCallback(
+    (dataUri) => {
+      if (!currentUser?.email) return;
+      setAvatars((prev) => setItem(STORAGE_KEYS.AVATARS, { ...prev, [currentUser.email]: dataUri }));
+    },
+    [currentUser]
+  );
 
   const login = useCallback(async (email, password, rememberDevice = true) => {
     if (!isValidEmail(email)) {
@@ -105,9 +118,17 @@ export const AuthProvider = ({ children }) => {
     writeSession(null);
   }, []);
 
+  const sessionUser = useMemo(
+    () =>
+      currentUser && avatars[currentUser.email]
+        ? { ...currentUser, avatarCustomUri: avatars[currentUser.email] }
+        : currentUser,
+    [currentUser, avatars]
+  );
+
   const value = useMemo(
-    () => ({ currentUser, login, logout, updateCurrentUser }),
-    [currentUser, login, logout, updateCurrentUser]
+    () => ({ currentUser: sessionUser, login, logout, updateCurrentUser, setOwnAvatar }),
+    [sessionUser, login, logout, updateCurrentUser, setOwnAvatar]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
