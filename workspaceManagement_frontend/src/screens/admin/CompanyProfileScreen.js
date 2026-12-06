@@ -89,11 +89,6 @@ export const CompanyProfileScreen = ({ navigation }) => {
       } catch (error) {
         Alert.alert('Profile Load Failed', error.message || 'Could not load company settings.');
       }
-      setLatitude(company.latitude != null ? String(company.latitude) : '');
-      setLongitude(company.longitude != null ? String(company.longitude) : '');
-      setRadius(String(company.geofenceRadiusMeters || 200));
-      setWorkingDaysPerMonth(String(company.standardWorkingDaysPerMonth || 22));
-      setAbsenceDeduction(String(company.defaultAbsenceDeduction || 5000));
     })();
   }, [currentUser?.companyId]);
 
