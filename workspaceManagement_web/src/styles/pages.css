@@ -216,3 +216,25 @@
 .leave-grid .card { margin-bottom: 0; }
 .note-box.tone-success { background: var(--success-soft); color: var(--success); }
 .input.is-invalid { border-color: var(--danger); }
+
+/* ---------- Manager: tasks & requirements ---------- */
+.grid-3 { display: grid; grid-template-columns: 2fr 2fr 1fr; gap: 12px; align-items: start; }
+@media (max-width: 900px) { .grid-3 { grid-template-columns: 1fr; } }
+.pre-wrap { white-space: pre-wrap; }
+.section-heading { font-size: 15px; font-weight: 800; margin-top: 20px; }
+.collapse-head { width: 100%; display: flex; align-items: center; gap: 14px; padding: 14px 16px; margin-bottom: 12px; background: var(--card); border: 1.5px dashed var(--primary); border-radius: var(--radius-lg); cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.collapse-head > span:nth-child(2) { flex: 1; }
+.deadline-check { display: flex; align-items: center; gap: 6px; }
+.ticket-card.is-conflict { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+.deadline-flag { font-size: 12px; font-weight: 700; }
+.due-row { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--text-secondary); }
+.due-row strong { color: var(--text-primary); }
+.deadline-split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.deadline-split > div { display: flex; flex-direction: column; gap: 2px; background: var(--input-bg); border-radius: var(--radius); padding: 12px; }
+.deadline-split strong { font-size: 16px; }
+.milestone-list { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.milestone-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--divider); }
+.milestone-list label { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 14px; flex: 1; }
+.milestone-list input { width: 16px; height: 16px; accent-color: var(--success); }
+.milestone-list li.is-done span { text-decoration: line-through; color: var(--text-muted); }
+.timeline-client { border-left-color: var(--info); }

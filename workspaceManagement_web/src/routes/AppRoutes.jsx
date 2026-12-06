@@ -22,6 +22,9 @@ import ManagerDashboardPage from '../pages/manager/ManagerDashboardPage';
 import TeamAttendancePage from '../pages/manager/TeamAttendancePage';
 import TeamLeaveRequestsPage from '../pages/manager/TeamLeaveRequestsPage';
 import ManagerProfilePage from '../pages/manager/ManagerProfilePage';
+import TaskManagementPage from '../pages/manager/TaskManagementPage';
+import TaskDetailPage from '../pages/manager/TaskDetailPage';
+import RequirementCoordinationPage from '../pages/manager/RequirementCoordinationPage';
 
 const P = (title, mirrors, step) => <Placeholder title={title} mirrors={mirrors} step={step} />;
 
@@ -65,9 +68,9 @@ const AppRoutes = () => (
       <Route index element={<ManagerDashboardPage />} />
       <Route path="team" element={<TeamAttendancePage />} />
       <Route path="leaves" element={<TeamLeaveRequestsPage />} />
-      <Route path="tasks" element={P('Team Task Board', 'TaskManagementScreen', 8)} />
-      <Route path="tasks/:taskId" element={P('Task Detail', 'TaskDetailScreen', 8)} />
-      <Route path="requirements" element={P('Client Requirements', 'RequirementCoordinationScreen', 8)} />
+      <Route path="tasks" element={<TaskManagementPage />} />
+      <Route path="tasks/:taskId" element={<TaskDetailPage />} />
+      <Route path="requirements" element={<RequirementCoordinationPage />} />
       <Route path="profile" element={<ManagerProfilePage />} />
     </Route>
 
