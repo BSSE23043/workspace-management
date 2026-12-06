@@ -12,6 +12,7 @@ import { setDarkMode } from './src/store/slices/themeSlice';
 import { useTheme } from './src/hooks/useTheme';
 import storageService, { STORAGE_KEYS } from './src/services/storageService';
 import { AuthProvider } from './src/context/AuthContext';
+import { checkFirestoreConnection } from './src/config/firebase';
 import AppNavigator from './src/navigation/AppNavigator';
 
 const ThemedStatusBar = () => {
@@ -39,6 +40,20 @@ const ThemeBootstrap = ({ children }) => {
 };
 
 export default function App() {
+  useEffect(() => {
+    if (!__DEV__) {
+      return;
+    }
+
+    checkFirestoreConnection().then((result) => {
+      if (result.connected) {
+        console.log('[Firebase] Firestore connection OK', result);
+      } else {
+        console.warn('[Firebase] Firestore connection FAILED', result);
+      }
+    });
+  }, []);
+
   return (
     <Provider store={store}>
       <ThemeBootstrap>
