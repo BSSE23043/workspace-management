@@ -18,6 +18,10 @@ import SalaryConfigPage from '../pages/hr/SalaryConfigPage';
 import HRTicketListPage from '../pages/hr/HRTicketListPage';
 import HRTicketDetailPage from '../pages/hr/HRTicketDetailPage';
 import HRProfilePage from '../pages/hr/HRProfilePage';
+import ManagerDashboardPage from '../pages/manager/ManagerDashboardPage';
+import TeamAttendancePage from '../pages/manager/TeamAttendancePage';
+import TeamLeaveRequestsPage from '../pages/manager/TeamLeaveRequestsPage';
+import ManagerProfilePage from '../pages/manager/ManagerProfilePage';
 
 const P = (title, mirrors, step) => <Placeholder title={title} mirrors={mirrors} step={step} />;
 
@@ -58,13 +62,13 @@ const AppRoutes = () => (
 
     {/* MANAGER — ManagerNavigator */}
     <Route path="/manager" element={<RequireRole role="MANAGER" />}>
-      <Route index element={P('Manager Dashboard', 'ManagerDashboardScreen', 7)} />
-      <Route path="team" element={P('Team Attendance', 'TeamAttendanceScreen', 7)} />
-      <Route path="leaves" element={P('Team Leave Requests', 'TeamLeaveRequestsScreen', 7)} />
+      <Route index element={<ManagerDashboardPage />} />
+      <Route path="team" element={<TeamAttendancePage />} />
+      <Route path="leaves" element={<TeamLeaveRequestsPage />} />
       <Route path="tasks" element={P('Team Task Board', 'TaskManagementScreen', 8)} />
       <Route path="tasks/:taskId" element={P('Task Detail', 'TaskDetailScreen', 8)} />
       <Route path="requirements" element={P('Client Requirements', 'RequirementCoordinationScreen', 8)} />
-      <Route path="profile" element={P('Manager Profile', 'ManagerProfileScreen', 7)} />
+      <Route path="profile" element={<ManagerProfilePage />} />
     </Route>
 
     {/* EMPLOYEE — EmployeeNavigator */}

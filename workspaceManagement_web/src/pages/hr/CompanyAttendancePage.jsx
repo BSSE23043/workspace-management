@@ -4,7 +4,8 @@ import useCompanyUsers from '../../hooks/useCompanyUsers';
 import { loadAttendance } from '../../services/local/attendanceStore';
 import { loadLeaves } from '../../services/local/leaveStore';
 import { PUNCH_DUTY_ROLES, attendanceTrackingStart, isOnApprovedLeave, isWeekday } from '../../utils/attendanceStats';
-import { addDays, formatDate, todayStr } from '../../utils/dates';
+import { formatDate, todayStr } from '../../utils/dates';
+import DateStepper from '../../components/common/DateStepper';
 import { Page } from '../../components/layout/AppShell';
 import { Alert, Button, Chip, ChipGroup, EmptyState, Icon, IconButton, Loader, StatusBadge, useToast } from '../../components/ui';
 
@@ -109,23 +110,7 @@ const CompanyAttendancePage = () => {
         </>
       }
     >
-      <div className="date-bar">
-        <IconButton icon="chevron-back" label="Previous day" onClick={() => setSelectedDate((d) => addDays(d, -1))} />
-        <label className="date-display">
-          <Icon name="calendar" size={16} />
-          <span>{displayDate}</span>
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-            aria-label="Filter company attendance by date"
-          />
-        </label>
-        <IconButton icon="chevron-forward" label="Next day" onClick={() => setSelectedDate((d) => addDays(d, 1))} />
-        <Button size="sm" variant={selectedDate === today ? 'primary' : 'outline'} onClick={() => setSelectedDate(today)}>
-          Today
-        </Button>
-      </div>
+      <DateStepper value={selectedDate} onChange={setSelectedDate} label="Filter company attendance by date" />
 
       <ChipGroup className="mb-12">
         {pills.map((p) => (
