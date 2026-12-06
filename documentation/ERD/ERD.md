@@ -62,7 +62,7 @@ erDiagram
         int daysCount "Inclusive working days"
         string reason "Employee explanation"
         string status "PENDING APPROVED REJECTED"
-        string managerReviewComment "Reviewer note"
+        string hrReviewComment "HR reviewer note"
         string teamOverlapStatus "Overlap check label"
     }
 

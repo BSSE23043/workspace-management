@@ -18,7 +18,7 @@ const toApi = (row) => ({
   endDate: row.end_date,
   reason: row.reason,
   type: 'Leave',
-  managerReviewComment: row.manager_review_comment || '',
+  hrReviewComment: row.hr_review_comment || '',
   status: row.status,
   daysCount: countDays(row.start_date, row.end_date),
 });
@@ -36,7 +36,7 @@ const findUserByEmail = async (email) => {
 
 const listLeavesByUser = async (userEmail) => {
   const [rows] = await pool.execute(
-    `SELECT id, user_email, start_date, end_date, reason, status, manager_review_comment
+    `SELECT id, user_email, start_date, end_date, reason, status, hr_review_comment
        FROM leave_requests
       WHERE user_email = ?
       ORDER BY start_date DESC, id DESC`,
@@ -48,7 +48,7 @@ const listLeavesByUser = async (userEmail) => {
 const listLeavesByCompany = async (companyId) => {
   const [rows] = await pool.execute(
     `SELECT l.id, l.user_email, u.name AS user_name,
-            l.start_date, l.end_date, l.reason, l.status, l.manager_review_comment
+            l.start_date, l.end_date, l.reason, l.status, l.hr_review_comment
        FROM leave_requests l
        JOIN users u ON u.email = l.user_email
       WHERE u.company_id = ?
@@ -69,7 +69,7 @@ const reviewLeave = async ({
     `UPDATE leave_requests l
        JOIN users u ON u.email = l.user_email
         SET l.status = ?,
-            l.manager_review_comment = ?,
+            l.hr_review_comment = ?,
             l.reviewed_by_email = ?,
             l.reviewed_at = NOW()
       WHERE l.id = ? AND u.company_id = ? AND l.status = 'PENDING'`,
@@ -79,7 +79,7 @@ const reviewLeave = async ({
 
   const [rows] = await pool.execute(
     `SELECT l.id, l.user_email, u.name AS user_name,
-            l.start_date, l.end_date, l.reason, l.status, l.manager_review_comment
+            l.start_date, l.end_date, l.reason, l.status, l.hr_review_comment
        FROM leave_requests l
        JOIN users u ON u.email = l.user_email
       WHERE l.id = ? AND u.company_id = ?
@@ -112,7 +112,7 @@ const createLeave = async ({ userEmail, startDate, endDate, reason }) => {
   );
 
   const [rows] = await pool.execute(
-    `SELECT id, user_email, start_date, end_date, reason, status, manager_review_comment
+    `SELECT id, user_email, start_date, end_date, reason, status, hr_review_comment
        FROM leave_requests
       WHERE id = ?`,
     [id]

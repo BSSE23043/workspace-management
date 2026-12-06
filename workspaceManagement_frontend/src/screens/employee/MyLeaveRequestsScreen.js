@@ -286,10 +286,10 @@ export const MyLeaveRequestsScreen = ({ navigation, isEmbedded = false }) => {
               Reason: {req.reason}
             </Text>
 
-            {Boolean(req.managerReviewComment) && (
+            {Boolean(req.hrReviewComment) && (
               <View style={styles.commentNoteBox}>
                 <Text style={styles.commentNoteText}>
-                  Manager Comment: {req.managerReviewComment}
+                  HR Comment: {req.hrReviewComment}
                 </Text>
               </View>
             )}
