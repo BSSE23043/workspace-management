@@ -9,17 +9,17 @@ import {
 } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/useTheme';
-import storageService, { STORAGE_KEYS } from '../../services/storageService';
+import { fetchCompanyUsersApi } from '../../services/api';
 import {
-  loadRequirements,
-  addRequirement,
-  toggleMilestone,
-  addMilestone,
-  removeMilestone,
-  removeRequirement,
-  publishBroadcast,
-  updateLifecycleState,
-} from '../../services/requirementService';
+  addRequirementMilestone,
+  createRequirement,
+  deleteRequirement,
+  fetchManagerRequirements,
+  publishRequirementBroadcast,
+  removeRequirementMilestone,
+  toggleRequirementMilestone,
+  updateRequirementLifecycle,
+} from '../../services/requirementApi';
 import HeaderBar from '../../components/common/HeaderBar';
 import AppInput from '../../components/common/AppInput';
 import Icon from '../../components/common/Icon';
@@ -28,58 +28,92 @@ import DatePickerModal from '../../components/common/DatePickerModal';
 // Shared "time ago" label so broadcasts and client replies always show their
 // real age instead of a hardcoded "Just now".
 import { timeAgo } from '../../utils/timeAgo';
-
-const LIFECYCLE_STATES = ['IN_PROGRESS', 'AWAITING_CLIENT', 'COMPLETED'];
+import {
+  REQUIREMENT_LIFECYCLE_STATES,
+  buildCreateRequirementPayload,
+  getClientReplyCount,
+  getCompanyClients,
+  getSelectedRequirement,
+  getRequirementProgressLabel,
+  todayStr,
+} from './helpers';
 
 export const RequirementCoordinationScreen = ({ navigation }) => {
   const { currentUser } = useAuth();
   const { getRolePalette } = useTheme();
   const palette = getRolePalette('MANAGER');
 
-  // Requirements are NOT in Redux anymore — read them from AsyncStorage on
-  // mount and refresh every time this screen regains focus, so a requirement
-  // created here (or a reply sent by the client) always shows up fresh.
+  // Requirements live in MySQL and are authored by this manager. Reload on
+  // focus so client replies and milestone changes always show up fresh.
   const [requirements, setRequirements] = useState([]);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
+
   useEffect(() => {
+    let cancelled = false;
+
     const load = async () => {
-      setRequirements(await loadRequirements());
-      setIsDataLoaded(true);
+      if (!currentUser?.email) {
+        setIsDataLoaded(true);
+        return;
+      }
+      try {
+        const data = await fetchManagerRequirements(currentUser.email);
+        if (!cancelled) setRequirements(data);
+      } catch (err) {
+        if (!cancelled) {
+          Alert.alert(
+            'Requirement Database Error',
+            err.message || 'Could not load requirements.'
+          );
+        }
+      } finally {
+        if (!cancelled) setIsDataLoaded(true);
+      }
     };
+
     load();
     const unsubscribe = navigation.addListener('focus', load);
-    return () => unsubscribe();
-  }, [navigation]);
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [navigation, currentUser?.email]);
 
   const [selectedReqId, setSelectedReqId] = useState(null);
-  const activeReq = requirements.find((r) => r.id === selectedReqId) || requirements[0] || null;
+  const activeReq = getSelectedRequirement(requirements, selectedReqId);
 
   // Collapsible Form for creating requirement
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newTitle, setNewTitle] = useState('');
-  const [newDeadline, setNewDeadline] = useState(new Date().toISOString().split('T')[0]);
+  const [newDeadline, setNewDeadline] = useState(todayStr());
   const [calendarVisible, setCalendarVisible] = useState(false);
 
-  // Client Organization dropdown. Clients are CLIENT accounts that the Company
-  // Admin provisioned for this manager's company, so they are read straight from
-  // AsyncStorage (the single source of truth for users) instead of being typed in.
+  // Client Organization dropdown. Clients are CLIENT accounts provisioned for
+  // this manager's company and now come from the company users endpoint.
   const [clients, setClients] = useState([]);
   const [clientsLoaded, setClientsLoaded] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState(null);
   const [showClientPicker, setShowClientPicker] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
+
     (async () => {
-      const storedUsers = await storageService.getItem(STORAGE_KEYS.USERS, []);
-      const list = Array.isArray(storedUsers) ? storedUsers : [];
-      // Only clients of the same company as this manager (all clients if the
-      // manager account has no company tag yet).
-      const scoped = currentUser?.companyId
-        ? list.filter((u) => u.companyId === currentUser.companyId)
-        : list;
-      setClients(scoped.filter((u) => u.role === 'CLIENT'));
-      setClientsLoaded(true);
+      try {
+        const users = await fetchCompanyUsersApi(currentUser?.companyId);
+        if (!cancelled) {
+          setClients(getCompanyClients(users, currentUser?.companyId));
+        }
+      } catch {
+        if (!cancelled) setClients([]);
+      } finally {
+        if (!cancelled) setClientsLoaded(true);
+      }
     })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [currentUser?.companyId]);
 
   const selectedClient = clients.find((c) => c.id === selectedClientId) || null;
@@ -102,35 +136,57 @@ export const RequirementCoordinationScreen = ({ navigation }) => {
       Alert.alert('Validation Error', 'Please choose a client organization from the dropdown.');
       return;
     }
-    // Saves the new requirement to AsyncStorage and refreshes local state with
-    // the saved list (requirementService hands it straight back).
-    const nextReqs = await addRequirement({
-      title: newTitle.trim(),
-      // The chosen client account is attached to the requirement: its name
-      // becomes the organization label and its id/email link the requirement
-      // back to that client, so only that client sees it on their dashboard.
-      organization: selectedClient.name,
-      clientRepresentative: selectedClient.email || selectedClient.name,
-      clientId: selectedClient.id,
-      clientEmail: selectedClient.email || '',
-      contractDeadline: newDeadline,
-    });
-    setRequirements(nextReqs);
-    setNewTitle('');
-    setSelectedClientId(null);
-    setShowCreateForm(false);
-    Alert.alert('Requirement Created', `New client requirement initialized for ${selectedClient.name}.`);
+
+    try {
+      const payload = buildCreateRequirementPayload({
+        title: newTitle,
+        client: selectedClient,
+        deadline: newDeadline,
+      });
+
+      // Persists the requirement to MySQL. The client portal reads the same
+      // row, so the chosen client immediately sees it on their dashboard.
+      const nextReqs = await createRequirement({
+        authorEmail: currentUser?.email,
+        ...payload,
+      });
+
+      setRequirements(nextReqs);
+      setNewTitle('');
+      setSelectedClientId(null);
+      setShowCreateForm(false);
+      Alert.alert(
+        'Requirement Created',
+        `New client requirement initialized for ${selectedClient.name}.`
+      );
+    } catch (err) {
+      Alert.alert(
+        'Requirement Database Error',
+        err.message || 'The requirement could not be created.'
+      );
+    }
   };
 
   const handleAddMilestone = async () => {
     if (!newMilestoneText.trim() || !activeReq?.id) return;
-    const nextReqs = await addMilestone({ reqId: activeReq.id, title: newMilestoneText.trim() });
-    setRequirements(nextReqs);
-    setNewMilestoneText('');
+    try {
+      const nextReqs = await addRequirementMilestone({
+        reqId: activeReq.id,
+        title: newMilestoneText.trim(),
+        authorEmail: currentUser?.email,
+      });
+      setRequirements(nextReqs);
+      setNewMilestoneText('');
+    } catch (err) {
+      Alert.alert(
+        'Milestone Error',
+        err.message || 'The milestone could not be added.'
+      );
+    }
   };
 
   // Minus button next to a milestone: ask first, then remove it from the
-  // requirement (the service recalculates completed / total / progress %).
+  // requirement (the backend recalculates completed / total / progress %).
   const handleRemoveMilestone = (milestone) => {
     if (!activeReq?.id) return;
     Alert.alert(
@@ -142,11 +198,19 @@ export const RequirementCoordinationScreen = ({ navigation }) => {
           text: 'Remove',
           style: 'destructive',
           onPress: async () => {
-            const nextReqs = await removeMilestone({
-              reqId: activeReq.id,
-              milestoneId: milestone.id,
-            });
-            setRequirements(nextReqs);
+            try {
+              const nextReqs = await removeRequirementMilestone({
+                reqId: activeReq.id,
+                milestoneId: milestone.id,
+                authorEmail: currentUser?.email,
+              });
+              setRequirements(nextReqs);
+            } catch (err) {
+              Alert.alert(
+                'Milestone Error',
+                err.message || 'The milestone could not be removed.'
+              );
+            }
           },
         },
       ]
@@ -154,8 +218,8 @@ export const RequirementCoordinationScreen = ({ navigation }) => {
   };
 
   // Minus button on the requirement header: ask first (reusing the milestone
-  // minus button), then delete the whole requirement. The client app reads the
-  // same AsyncStorage list, so it drops off the client dashboard too.
+  // minus button), then delete the whole requirement. The client portal reads
+  // the same MySQL row, so it drops off the client dashboard too.
   const handleRemoveRequirement = () => {
     if (!activeReq?.id) return;
     Alert.alert(
@@ -167,10 +231,20 @@ export const RequirementCoordinationScreen = ({ navigation }) => {
           text: 'Remove',
           style: 'destructive',
           onPress: async () => {
-            const nextReqs = await removeRequirement({ reqId: activeReq.id });
-            setRequirements(nextReqs);
-            // The deleted one can no longer be the selected requirement.
-            setSelectedReqId(null);
+            try {
+              const nextReqs = await deleteRequirement({
+                reqId: activeReq.id,
+                authorEmail: currentUser?.email,
+              });
+              setRequirements(nextReqs);
+              // The deleted one can no longer be the selected requirement.
+              setSelectedReqId(null);
+            } catch (err) {
+              Alert.alert(
+                'Requirement Database Error',
+                err.message || 'The requirement could not be removed.'
+              );
+            }
           },
         },
       ]
@@ -179,23 +253,28 @@ export const RequirementCoordinationScreen = ({ navigation }) => {
 
   const handlePublishBroadcast = async () => {
     if (!broadcastText.trim() || !targetReq?.id) return;
-    const nextReqs = await publishBroadcast({
-      reqId: targetReq.id,
-      author: currentUser?.name
-        ? `${currentUser.name} (Engineering Manager)`
-        : 'Engineering Management',
-      content: broadcastText.trim(),
-    });
-    setRequirements(nextReqs);
-    setBroadcastText('');
-    Alert.alert(
-      'Broadcast Published',
-      `Update is now published for ${targetReq.organization} (${targetReq.code}) on their executive dashboard.`
-    );
+    try {
+      const nextReqs = await publishRequirementBroadcast({
+        reqId: targetReq.id,
+        authorEmail: currentUser?.email,
+        content: broadcastText.trim(),
+      });
+      setRequirements(nextReqs);
+      setBroadcastText('');
+      Alert.alert(
+        'Broadcast Published',
+        `Update is now published for ${targetReq.organization} (${targetReq.code}) on their executive dashboard.`
+      );
+    } catch (err) {
+      Alert.alert(
+        'Broadcast Error',
+        err.message || 'The broadcast could not be published.'
+      );
+    }
   };
 
-  // Wait for the first AsyncStorage read so the screen doesn't flash its
-  // empty state while real requirements are still loading.
+  // Wait for the first API read so the screen doesn't flash its empty state
+  // while real requirements are still loading.
   if (!isDataLoaded) {
     return <View style={[styles.container, { backgroundColor: palette.background }]} />;
   }
@@ -425,7 +504,7 @@ export const RequirementCoordinationScreen = ({ navigation }) => {
             Lifecycle State
           </Text>
           <View style={styles.stateRow}>
-            {LIFECYCLE_STATES.map((st) => {
+            {REQUIREMENT_LIFECYCLE_STATES.map((st) => {
               const isSelected = activeReq.lifecycleState === st;
               return (
                 <CardButton
@@ -436,11 +515,19 @@ export const RequirementCoordinationScreen = ({ navigation }) => {
                     isSelected && { backgroundColor: palette.primary, borderColor: palette.primary },
                   ]}
                   onPress={async () => {
-                    const nextReqs = await updateLifecycleState({
-                      reqId: activeReq.id,
-                      lifecycleState: st,
-                    });
-                    setRequirements(nextReqs);
+                    try {
+                      const nextReqs = await updateRequirementLifecycle({
+                        reqId: activeReq.id,
+                        lifecycleState: st,
+                        authorEmail: currentUser?.email,
+                      });
+                      setRequirements(nextReqs);
+                    } catch (err) {
+                      Alert.alert(
+                        'Lifecycle Error',
+                        err.message || 'The lifecycle state could not be updated.'
+                      );
+                    }
                   }}
                 >
                   <Text
@@ -459,7 +546,7 @@ export const RequirementCoordinationScreen = ({ navigation }) => {
           {/* Client Deliverable Milestones Checklist */}
           <View style={styles.milestoneHeaderRow}>
             <Text style={[styles.cardSubTitle, { color: palette.textPrimary }]}>
-              Client Deliverable Milestones ({activeReq.completedMilestones}/{activeReq.totalMilestones} Completed • {activeReq.progressPercent}%)
+              Client Deliverable Milestones ({getRequirementProgressLabel(activeReq)})
             </Text>
           </View>
 
@@ -474,11 +561,19 @@ export const RequirementCoordinationScreen = ({ navigation }) => {
                 key={m.id}
                 style={[styles.milestoneCheckRow, { borderColor: palette.divider }]}
                 onPress={async () => {
-                  const nextReqs = await toggleMilestone({
-                    reqId: activeReq.id,
-                    milestoneId: m.id,
-                  });
-                  setRequirements(nextReqs);
+                  try {
+                    const nextReqs = await toggleRequirementMilestone({
+                      reqId: activeReq.id,
+                      milestoneId: m.id,
+                      authorEmail: currentUser?.email,
+                    });
+                    setRequirements(nextReqs);
+                  } catch (err) {
+                    Alert.alert(
+                      'Milestone Error',
+                      err.message || 'The milestone could not be updated.'
+                    );
+                  }
                 }}
               >
                 <View style={[styles.checkCircle, m.isCompleted && { backgroundColor: '#16A34A', borderColor: '#16A34A' }]}>
@@ -545,7 +640,7 @@ export const RequirementCoordinationScreen = ({ navigation }) => {
               const isTarget = req.id === targetReq.id;
               // How many messages the client sent on this requirement, so the
               // manager can spot a reply even while another chip is selected.
-              const clientReplyCount = (req.clarificationReplies || []).length;
+              const clientReplyCount = getClientReplyCount(req);
               return (
                 <CardButton
                   key={req.id}

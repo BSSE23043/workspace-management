@@ -7,13 +7,23 @@ import {
   TextInput,
   Alert,
 } from 'react-native';
-import { approveLeave, rejectLeave, loadLeaves } from '../../services/leaveService';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/useTheme';
-import storageService, { STORAGE_KEYS } from '../../services/storageService';
+import { fetchCompanyUsersApi } from '../../services/api';
+import {
+  approveTeamLeave,
+  fetchTeamLeaves,
+  rejectTeamLeave,
+} from '../../services/leaveApi';
 import HeaderBar from '../../components/common/HeaderBar';
 import Icon from '../../components/common/Icon';
 import CardButton from '../../components/common/CardButton';
+import {
+  buildLeaveStatusTabs,
+  filterLeavesByStatus,
+  getDirectReports,
+  getLeaveComment,
+} from './helpers';
 
 export const TeamLeaveRequestsScreen = ({ navigation }) => {
   const { currentUser } = useAuth();
@@ -22,83 +32,102 @@ export const TeamLeaveRequestsScreen = ({ navigation }) => {
 
   const [selectedTab, setSelectedTab] = useState('PENDING');
 
-  // Leaves are NOT in Redux anymore — read them from AsyncStorage on mount and
-  // refresh on focus so newly submitted team requests appear here.
-  // isDataLoaded waits for that first read so no empty tabs flash meanwhile.
+  // Leaves are read from MySQL and scoped to this manager's direct reports by
+  // the backend. Reload on focus so newly submitted requests appear.
   const [leaves, setLeaves] = useState([]);
+  const [users, setUsers] = useState([]);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
+
   useEffect(() => {
+    let cancelled = false;
+
     const load = async () => {
-      setLeaves(await loadLeaves());
+      const managerEmail = currentUser?.email;
+      const results = await Promise.allSettled([
+        fetchCompanyUsersApi(currentUser?.companyId),
+        managerEmail ? fetchTeamLeaves(managerEmail) : Promise.resolve([]),
+      ]);
+
+      if (cancelled) return;
+
+      const [usersResult, leavesResult] = results;
+      setUsers(usersResult.status === 'fulfilled' ? usersResult.value : []);
+      setLeaves(leavesResult.status === 'fulfilled' ? leavesResult.value : []);
       setIsDataLoaded(true);
     };
+
     load();
     const unsubscribe = navigation.addListener('focus', load);
-    return () => unsubscribe();
-  }, [navigation]);
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [navigation, currentUser?.companyId, currentUser?.email]);
 
-  // The team = employees whose reporting line points to this manager.
-  const [users, setUsers] = useState([]);
-  useEffect(() => {
-    (async () => {
-      const storedUsers = await storageService.getItem(STORAGE_KEYS.USERS, []);
-      setUsers(storedUsers);
-    })();
-  }, []);
-
-  const teamIds = useMemo(
-    () => users.filter((u) => u.managerId === currentUser?.id).map((u) => u.id),
-    [users, currentUser]
+  const myTeam = useMemo(
+    () => getDirectReports(users, currentUser?.id),
+    [users, currentUser?.id]
   );
 
-  // Only leave requests raised by this manager's team are shown here.
-  const teamLeaves = useMemo(
-    () => leaves.filter((l) => teamIds.includes(l.userId)),
-    [leaves, teamIds]
+  // The backend already returns only this manager's team, so the list can be
+  // used directly for tabs and counts.
+  const teamLeaves = leaves;
+  const STATUS_TABS = useMemo(
+    () => buildLeaveStatusTabs(teamLeaves),
+    [teamLeaves]
   );
-
-  const countByStatus = (status) => teamLeaves.filter((l) => l.status === status).length;
-
-  const STATUS_TABS = [
-    { id: 'PENDING', label: 'Pending Review', count: countByStatus('PENDING') },
-    { id: 'APPROVED', label: 'Approved', count: countByStatus('APPROVED') },
-    { id: 'REJECTED', label: 'Rejected', count: countByStatus('REJECTED') },
-  ];
 
   // Comment state mapped per leave request
   const [comments, setComments] = useState({});
   const [attemptedSubmitId, setAttemptedSubmitId] = useState(null);
 
-  const filteredLeaves = teamLeaves.filter((l) => l.status === selectedTab);
+  const filteredLeaves = filterLeavesByStatus(teamLeaves, selectedTab);
 
-  const handleApprove = async (leave) => {
-    const comment = comments[leave.id] || '';
+  const handleDecision = async (leave, action) => {
+    const comment = getLeaveComment(comments, leave.id);
     if (!comment.trim()) {
       setAttemptedSubmitId(leave.id);
       return;
     }
-    const next = await approveLeave({ leaveId: leave.id, comment: comment.trim() });
-    setLeaves(next);
-    setAttemptedSubmitId(null);
-    Alert.alert(
-      'Leave Approved',
-      `Leave for ${leave.userName} approved. HR salary calculation updated automatically.`
-    );
-  };
 
-  const handleReject = async (leave) => {
-    const comment = comments[leave.id] || '';
-    if (!comment.trim()) {
-      setAttemptedSubmitId(leave.id);
-      return;
+    try {
+      const payload = {
+        leaveId: leave.id,
+        managerEmail: currentUser?.email,
+        comment: comment.trim(),
+      };
+      const updated =
+        action === 'approve'
+          ? await approveTeamLeave(payload)
+          : await rejectTeamLeave(payload);
+
+      // Replace the decided request in place so the nested tabs update without
+      // a second round-trip.
+      setLeaves((current) =>
+        current.map((item) =>
+          item.id === updated.id ? { ...item, ...updated } : item
+        )
+      );
+      setAttemptedSubmitId(null);
+
+      Alert.alert(
+        action === 'approve' ? 'Leave Approved' : 'Leave Rejected',
+        action === 'approve'
+          ? `Leave for ${leave.userName} approved. HR salary calculation updated automatically.`
+          : `Leave request for ${leave.userName} rejected.`
+      );
+    } catch (err) {
+      Alert.alert(
+        'Leave Review Error',
+        err.message || 'The leave decision could not be saved.'
+      );
     }
-    const next = await rejectLeave({ leaveId: leave.id, comment: comment.trim() });
-    setLeaves(next);
-    setAttemptedSubmitId(null);
-    Alert.alert('Leave Rejected', `Leave request for ${leave.userName} rejected.`);
   };
 
-  // Wait for the first AsyncStorage read so the tab counts don't flash as 0.
+  const handleApprove = (leave) => handleDecision(leave, 'approve');
+  const handleReject = (leave) => handleDecision(leave, 'reject');
+
+  // Wait for the first database read so the tab counts don't flash as 0.
   if (!isDataLoaded) {
     return <View style={[styles.container, { backgroundColor: palette.background }]} />;
   }
@@ -142,7 +171,7 @@ export const TeamLeaveRequestsScreen = ({ navigation }) => {
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {filteredLeaves.map((leave) => {
-          const comment = comments[leave.id] || '';
+          const comment = getLeaveComment(comments, leave.id);
           const hasCommentError = attemptedSubmitId === leave.id && !comment.trim();
 
           return (
@@ -241,7 +270,7 @@ export const TeamLeaveRequestsScreen = ({ navigation }) => {
         {filteredLeaves.length === 0 && (
           <View style={styles.emptyWrap}>
             <Text style={[styles.emptyText, { color: palette.textSecondary }]}>
-              {teamIds.length === 0
+              {myTeam.length === 0
                 ? 'No team members are assigned to you yet.'
                 : 'No leave requests in this tab.'}
             </Text>

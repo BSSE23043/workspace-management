@@ -22,8 +22,16 @@ import AppInput from '../../components/common/AppInput';
 import Icon from '../../components/common/Icon';
 import CardButton from '../../components/common/CardButton';
 import DatePickerModal from '../../components/common/DatePickerModal';
-
-const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
+import {
+  PRIORITIES,
+  buildEditTaskPayload,
+  findTaskById,
+  getAssigneeLabel,
+  getDirectReports,
+  getTaskAssignees,
+  getTaskDeadlineRisk,
+  todayStr as getTodayStr,
+} from './helpers';
 
 export const TaskDetailScreen = ({ navigation, route }) => {
   const { currentUser } = useAuth();
@@ -53,9 +61,9 @@ export const TaskDetailScreen = ({ navigation, route }) => {
     return () => unsubscribe();
   }, [navigation, currentUser?.companyId]);
 
-  const task = tasks.find((t) => t.id === taskId) || tasks[0];
+  const task = findTaskById(tasks, taskId) || tasks[0];
 
-  // Users are loaded from AsyncStorage (Redux no longer stores the user list)
+  // Users are loaded from MySQL through the company users endpoint.
   const [users, setUsers] = useState([]);
   useEffect(() => {
     (async () => {
@@ -68,29 +76,30 @@ export const TaskDetailScreen = ({ navigation, route }) => {
   }, [currentUser?.companyId]);
 
   // Engineers assignable by this manager = their own direct reports.
-  const engineers = users.filter((u) => u.managerId === currentUser?.id);
+  const engineers = getDirectReports(users, currentUser?.id);
 
   const [managerNote, setManagerNote] = useState('');
 
   // Default edit dates use the current date instead of hardcoded demo dates.
-  const todayStr = new Date().toISOString().split('T')[0];
+  const today = getTodayStr();
 
   // Edit Task Modal State
   const [isEditModalVisible, setIsEditModalVisible] = useState(false);
   const [editTitle, setEditTitle] = useState(task?.title || '');
   const [editDesc, setEditDesc] = useState(task?.description || '');
   const [editPriority, setEditPriority] = useState(task?.priority || 'MEDIUM');
-  const [editInternalDeadline, setEditInternalDeadline] = useState(task?.internalDeadline || todayStr);
-  const [editClientDeadline, setEditClientDeadline] = useState(task?.clientDeadline || todayStr);
+  const [editInternalDeadline, setEditInternalDeadline] = useState(
+    task?.internalDeadline || today
+  );
+  const [editClientDeadline, setEditClientDeadline] = useState(
+    task?.clientDeadline || today
+  );
   const [editAssignedIds, setEditAssignedIds] = useState(
-    task?.assignedToIds || (task?.assignedToId ? [task.assignedToId] : [])
+    getTaskAssignees(task)
   );
   const [calendarField, setCalendarField] = useState(null);
 
-  const intDate = new Date(task?.internalDeadline || todayStr);
-  const cliDate = new Date(task?.clientDeadline || todayStr);
-  const diffDays = Math.round((cliDate.getTime() - intDate.getTime()) / (1000 * 60 * 60 * 24));
-  const hasConflict = diffDays < 0;
+  const { diffDays, hasConflict } = getTaskDeadlineRisk(task);
 
   const handlePostNote = async () => {
     if (!managerNote.trim()) return;
@@ -145,23 +154,23 @@ export const TaskDetailScreen = ({ navigation, route }) => {
       Alert.alert('Validation Error', 'Task title cannot be empty.');
       return;
     }
-    const selectedEngs = engineers.filter((e) => editAssignedIds.includes(e.id));
-    const names = selectedEngs.map((e) => e.name);
+
+    const payload = buildEditTaskPayload({
+      taskId: task.id,
+      title: editTitle,
+      description: editDesc,
+      priority: editPriority,
+      internalDeadline: editInternalDeadline,
+      clientDeadline: editClientDeadline,
+      assignedToIds: editAssignedIds,
+      engineers,
+      author: currentUser?.name,
+      authorEmail: currentUser?.email,
+      companyId: currentUser?.companyId,
+    });
 
     try {
-      const nextTasks = await editTask({
-        taskId: task.id,
-        title: editTitle.trim(),
-        description: editDesc.trim(),
-        priority: editPriority,
-        internalDeadline: editInternalDeadline,
-        clientDeadline: editClientDeadline,
-        assignedToIds: editAssignedIds,
-        assignedToNames: names,
-        author: currentUser?.name,
-        authorEmail: currentUser?.email,
-        companyId: currentUser?.companyId,
-      });
+      const nextTasks = await editTask(payload);
       setTasks(nextTasks);
       setIsEditModalVisible(false);
       Alert.alert('Task Updated', `Task ${task.code} details saved successfully.`);
@@ -170,7 +179,7 @@ export const TaskDetailScreen = ({ navigation, route }) => {
     }
   };
 
-  // Wait for the first AsyncStorage read before rendering anything.
+  // Wait for the first database read before rendering anything.
   if (!isDataLoaded) {
     return <View style={[styles.container, { backgroundColor: palette.background }]} />;
   }
@@ -221,11 +230,9 @@ export const TaskDetailScreen = ({ navigation, route }) => {
                   setEditTitle(task?.title || '');
                   setEditDesc(task?.description || '');
                   setEditPriority(task?.priority || 'MEDIUM');
-                  setEditInternalDeadline(task?.internalDeadline || todayStr);
-                  setEditClientDeadline(task?.clientDeadline || todayStr);
-                  setEditAssignedIds(
-                    task?.assignedToIds || (task?.assignedToId ? [task.assignedToId] : [])
-                  );
+                  setEditInternalDeadline(task?.internalDeadline || today);
+                  setEditClientDeadline(task?.clientDeadline || today);
+                  setEditAssignedIds(getTaskAssignees(task));
                   setIsEditModalVisible(true);
                 }}
                 activeOpacity={0.8}
@@ -241,7 +248,7 @@ export const TaskDetailScreen = ({ navigation, route }) => {
           <View style={styles.assigneeRow}>
             <Icon name="person" size={14} color="#64748B" />
             <Text style={[styles.assigneeText, { color: palette.textPrimary }]}>
-              Assigned: {task?.assignedToNames ? task.assignedToNames.join(', ') : (task?.assignedToName || 'Unassigned')}
+              Assigned: {getAssigneeLabel(task)}
             </Text>
           </View>
         </View>

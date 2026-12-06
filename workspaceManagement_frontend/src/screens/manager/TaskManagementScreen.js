@@ -16,15 +16,19 @@ import AppInput from '../../components/common/AppInput';
 import Icon from '../../components/common/Icon';
 import CardButton from '../../components/common/CardButton';
 import DatePickerModal from '../../components/common/DatePickerModal';
-
-const STATUS_TABS = [
-  { id: 'ALL', label: 'All' },
-  { id: 'TO_DO', label: 'To Do' },
-  { id: 'IN_PROGRESS', label: 'In Progress' },
-  { id: 'COMPLETED', label: 'Completed' },
-];
-
-const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
+import {
+  PRIORITIES,
+  TASK_STATUS_TABS,
+  addDays,
+  buildCreateTaskPayload,
+  filterTasksByStatus,
+  getAssigneeLabel,
+  getDeadlineRisk,
+  getDirectReports,
+  getTaskDeadlineRisk,
+  getTaskProgressLabel,
+  todayStr as getTodayStr,
+} from './helpers';
 
 export const TaskManagementScreen = ({ navigation }) => {
   const { currentUser } = useAuth();
@@ -53,7 +57,7 @@ export const TaskManagementScreen = ({ navigation }) => {
     return () => unsubscribe();
   }, [navigation, currentUser?.companyId]);
 
-  // Users are loaded from AsyncStorage (Redux no longer stores the user list)
+  // Team members are loaded from MySQL (Redux no longer stores the user list).
   const [users, setUsers] = useState([]);
   useEffect(() => {
     (async () => {
@@ -69,24 +73,19 @@ export const TaskManagementScreen = ({ navigation }) => {
   const [isCreateOpen, setIsCreateOpen] = useState(true);
 
   // Form default dates use the current date instead of hardcoded demo dates.
-  const todayStr = new Date().toISOString().split('T')[0];
-  const addDays = (dateStr, days) => {
-    const d = new Date(dateStr);
-    d.setDate(d.getDate() + days);
-    return d.toISOString().split('T')[0];
-  };
+  const today = getTodayStr();
 
   // Form State for creating task (with multi-engineer support)
   const [taskTitle, setTaskTitle] = useState('');
   const [assignedToIds, setAssignedToIds] = useState([]);
   const [priority, setPriority] = useState('HIGH');
-  const [internalDeadline, setInternalDeadline] = useState(todayStr);
-  const [clientDeadline, setClientDeadline] = useState(addDays(todayStr, 7));
+  const [internalDeadline, setInternalDeadline] = useState(today);
+  const [clientDeadline, setClientDeadline] = useState(addDays(today, 7));
   const [calendarField, setCalendarField] = useState(null); // 'internal' | 'client' | null
   const [hasFormError, setHasFormError] = useState(false);
 
   // Engineers assignable by this manager = their own direct reports.
-  const engineers = users.filter((u) => u.managerId === currentUser?.id);
+  const engineers = getDirectReports(users, currentUser?.id);
 
   const toggleEngineer = (id) => {
     if (assignedToIds.includes(id)) {
@@ -99,12 +98,12 @@ export const TaskManagementScreen = ({ navigation }) => {
   };
 
   // Live conflict warning calculation
-  const intDate = new Date(internalDeadline);
-  const cliDate = new Date(clientDeadline);
-  const diffDays = Math.round((cliDate.getTime() - intDate.getTime()) / (1000 * 60 * 60 * 24));
-  const isConflict = diffDays < 0;
+  const { diffDays, hasConflict: isConflict } = getDeadlineRisk(
+    internalDeadline,
+    clientDeadline
+  );
 
-  const filteredTasks = tasks.filter((t) => activeTab === 'ALL' || t.status === activeTab);
+  const filteredTasks = filterTasksByStatus(tasks, activeTab);
 
   const handleCreateTask = async () => {
     if (!taskTitle.trim()) {
@@ -122,37 +121,29 @@ export const TaskManagementScreen = ({ navigation }) => {
       return;
     }
 
-    const assignedUsers = engineers.filter((e) => assignedToIds.includes(e.id));
-    const assignedNames = assignedUsers.map((e) => e.name);
+    const payload = buildCreateTaskPayload({
+      companyId: currentUser?.companyId,
+      title: taskTitle,
+      assignedToIds,
+      engineers,
+      createdByEmail: currentUser?.email,
+      createdByName: currentUser?.name,
+      priority,
+      internalDeadline,
+      clientDeadline,
+    });
 
     try {
       // Writes the new task to MySQL through the backend API and refreshes the
       // board with the saved list (taskApi returns the fresh list).
-      const nextTasks = await createTask({
-        companyId: currentUser?.companyId,
-        title: taskTitle.trim(),
-        assignedToIds,
-        // The real variable above is called assignedNames — passing a shorthand
-        // named assignedToNames here referenced an undeclared identifier and
-        // crashed with "Property assignedToNames doesn't exist" on button press.
-        assignedToNames: assignedNames,
-        assignedToId: assignedToIds[0],
-        assignedToName: assignedNames.join(', '),
-        // The manager who creates the task. Email is the DB identifier
-        // (users PK); the name is kept for display.
-        createdByEmail: currentUser?.email,
-        createdByName: currentUser?.name,
-        priority,
-        internalDeadline,
-        clientDeadline,
-      });
+      const nextTasks = await createTask(payload);
       setTasks(nextTasks);
 
       setTaskTitle('');
       setHasFormError(false);
       Alert.alert(
         'Task Created & Assigned',
-        `Task "${taskTitle}" assigned to ${assignedNames.join(', ')}.`
+        `Task "${taskTitle}" assigned to ${payload.assignedToNames.join(', ')}.`
       );
     } catch (err) {
       Alert.alert(
@@ -162,7 +153,7 @@ export const TaskManagementScreen = ({ navigation }) => {
     }
   };
 
-  // Wait for the first AsyncStorage read so the board doesn't flash its
+  // Wait for the first database read so the board doesn't flash its
   // empty state while real tasks are still loading.
   if (!isDataLoaded) {
     return <View style={[styles.container, { backgroundColor: palette.background }]} />;
@@ -179,7 +170,7 @@ export const TaskManagementScreen = ({ navigation }) => {
 
       {/* Status Tabs */}
       <View style={styles.tabsRow}>
-        {STATUS_TABS.map((tab) => {
+        {TASK_STATUS_TABS.map((tab) => {
           const isSelected = activeTab === tab.id;
           return (
             <CardButton
@@ -401,7 +392,8 @@ export const TaskManagementScreen = ({ navigation }) => {
 
         {/* Task Cards List */}
         {filteredTasks.map((task) => {
-          const hasConflict = task.hasConflict || task.bufferDays < 0;
+          const risk = getTaskDeadlineRisk(task);
+          const hasConflict = risk.hasConflict;
           return (
             <CardButton
               key={task.id}
@@ -435,14 +427,14 @@ export const TaskManagementScreen = ({ navigation }) => {
                   <View style={styles.conflictPill}>
                     <Icon name="alert-triangle" size={12} color="#DC2626" />
                     <Text style={styles.conflictPillText}>
-                      ⚠️ DEADLINE CONFLICT (+{Math.abs(task.bufferDays)} Days Over Client Due)
+                      ⚠️ DEADLINE CONFLICT (+{Math.abs(risk.bufferDays)} Days Over Client Due)
                     </Text>
                   </View>
                 ) : (
                   <View style={styles.safePill}>
                     <Icon name="checkmark-circle" size={12} color="#16A34A" />
                     <Text style={styles.safePillText}>
-                      ✓ On Track ({task.bufferDays} Days Safety Buffer)
+                      ✓ On Track ({risk.bufferDays} Days Safety Buffer)
                     </Text>
                   </View>
                 )}
@@ -473,7 +465,7 @@ export const TaskManagementScreen = ({ navigation }) => {
 
               <View style={[styles.cardFooter, { borderTopColor: palette.divider }]}>
                 <Text style={[styles.assigneeText, { color: palette.textSecondary }]}>
-                  👤 Assigned: {task.assignedToName || (task.assignedToNames ? task.assignedToNames.join(', ') : 'Unassigned')}
+                  👤 Assigned: {getAssigneeLabel(task)}
                 </Text>
                 <View style={styles.footerRight}>
                   {task.isMilestoneSynced && (
@@ -483,7 +475,7 @@ export const TaskManagementScreen = ({ navigation }) => {
                     </View>
                   )}
                   <Text style={[styles.progressText, { color: palette.primary }]}>
-                    {task.status.replace('_', ' ')} • {task.progressPercent}%
+                    {getTaskProgressLabel(task)}
                   </Text>
                 </View>
               </View>
