@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "673230412266",
+    "project_id": "workspace-management-4c3ed",
+    "storage_bucket": "workspace-management-4c3ed.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:673230412266:android:c07ef8770f58abc331fa93",
+        "android_client_info": {
+          "package_name": "com.workspacemanagement"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDB_LyuotW7yIq7FFGCGpGRovwFN-Izdhc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
