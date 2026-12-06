@@ -35,9 +35,6 @@ export const addDays = (dateStr, days) => {
   return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`;
 };
 
-// Alias with a name that reads better in the attendance day-stepper.
-export const shiftDate = (dateStr, delta) => addDays(dateStr, delta);
-
 export const diffInDays = (fromDate, toDate) => {
   if (!fromDate || !toDate) return 0;
   const diff = parseUtcDateOnly(toDate) - parseUtcDateOnly(fromDate);

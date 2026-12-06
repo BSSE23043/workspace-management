@@ -1,7 +1,13 @@
-import { PRESENT_STATUSES, ATTENDANCE_STATUS } from './constants';
 import { isWithinRange } from './dates';
 
-export const getDayLogs = (logs, date) =>
+const PRESENT_STATUSES = ['PRESENT', 'CORRECTED_PRESENT'];
+const ATTENDANCE_STATUS = {
+  PRESENT: 'PRESENT',
+  ON_LEAVE: 'ON_LEAVE',
+  ABSENT: 'ABSENT',
+};
+
+const getDayLogs = (logs, date) =>
   (logs || []).filter((log) => log.date === date);
 
 const isPresentInDayLogs = (dayLogs, userId) =>
@@ -10,7 +16,7 @@ const isPresentInDayLogs = (dayLogs, userId) =>
       log.userId === userId && PRESENT_STATUSES.includes(log.status)
   );
 
-export const isOnApprovedLeaveOn = (leaves, userId, date) =>
+const isOnApprovedLeaveOn = (leaves, userId, date) =>
   (leaves || []).some(
     (leave) =>
       (leave.userEmail === userId || leave.userId === userId) &&

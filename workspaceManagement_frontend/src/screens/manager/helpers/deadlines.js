@@ -4,21 +4,11 @@ import { diffInDays } from './dates';
 // contractual due date. A negative buffer means the task finishes late.
 export const getDeadlineRisk = (internalDeadline, clientDeadline) => {
   const diffDays = diffInDays(internalDeadline, clientDeadline);
-  const hasConflict = diffDays < 0;
-  const absDays = Math.abs(diffDays);
 
   return {
     diffDays,
     bufferDays: diffDays,
-    hasConflict,
-    conflictText: hasConflict
-      ? `⚠️ DEADLINE CONFLICT: Internal date exceeds Client deadline by ${absDays} days!`
-      : '',
-    safeText: hasConflict
-      ? ''
-      : `✓ Schedule Safe: ${diffDays} days buffer before client delivery.`,
-    conflictSentence: `Task will finish ${absDays} days AFTER client contractual deadline!`,
-    safeSentence: `Engineering delivery has a ${diffDays}-day safety margin before external client delivery.`,
+    hasConflict: diffDays < 0,
   };
 };
 

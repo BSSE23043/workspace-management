@@ -48,8 +48,6 @@ export const buildCreateTaskPayload = ({
     title: title.trim(),
     assignedToIds: ids,
     assignedToNames: names,
-    assignedToId: ids[0],
-    assignedToName: names.join(', '),
     createdByEmail,
     createdByName,
     priority,

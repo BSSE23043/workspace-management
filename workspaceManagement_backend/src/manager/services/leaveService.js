@@ -2,20 +2,15 @@
 // employees as ON_LEAVE in the daily team attendance view).
 
 const { pool } = require('../../config/db');
-const { countLeaveOverlaps, mapLeave } = require('../helpers');
+const { mapLeave } = require('../helpers');
 
 async function listTeamLeaves(managerEmail) {
   const [rows] = await pool.execute(
     `SELECT l.id,
             l.user_email,
-            u.name AS user_name,
             l.start_date,
             l.end_date,
-            l.reason,
-            l.status,
-            l.manager_review_comment,
-            l.reviewed_by_email,
-            l.reviewed_at
+            l.status
        FROM leave_requests l
        JOIN users u ON u.email = l.user_email
       WHERE u.manager_email = ?
@@ -23,7 +18,7 @@ async function listTeamLeaves(managerEmail) {
     [managerEmail]
   );
 
-  return rows.map((row) => mapLeave(row, countLeaveOverlaps(row, rows)));
+  return rows.map(mapLeave);
 }
 
 module.exports = { listTeamLeaves };

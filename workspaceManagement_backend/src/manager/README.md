@@ -13,7 +13,7 @@ This folder contains everything the manager portal needs from `/api/manager`.
 | `services/requirementService.js` | Requirements, milestones, and broadcasts SQL |
 | `services/leaveService.js` | Read-only team leaves SQL (used for attendance status) |
 | `services/attendanceService.js` | Daily team attendance aggregation SQL |
-| `helpers/` | Shared validation (`validation.js`), date/timestamp (`dates.js`), and row mappers (`mappers.js`) |
+| `helpers/` | Shared validation (`validation.js`) and row mappers (`mappers.js`) |
 | `manager_upgrade.sql` | One-time database upgrade for leave review columns + attendance distance |
 
 ## Request flow

@@ -17,12 +17,12 @@ import CardButton from '../../components/common/CardButton';
 
 import DatePickerModal from '../../components/common/DatePickerModal';
 import {
+  addDays,
   buildAttendanceFilters,
   buildAttendanceSections,
   buildTeamAttendanceGroups,
   formatDisplayDate,
   getDirectReports,
-  shiftDate,
   todayStr,
 } from './helpers';
 
@@ -173,7 +173,7 @@ export const TeamAttendanceScreen = ({ navigation }) => {
       {/* Date Stepper with Calendar Launcher */}
       <View style={[styles.dateBar, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}>
         <CardButton
-          onPress={() => setSelectedDate(shiftDate(selectedDate, -1))}
+          onPress={() => setSelectedDate(addDays(selectedDate, -1))}
           accessibilityLabel="Previous Day"
         >
           <Text style={styles.stepperArrow}>&lt;</Text>
@@ -191,7 +191,7 @@ export const TeamAttendanceScreen = ({ navigation }) => {
         </CardButton>
 
         <CardButton
-          onPress={() => setSelectedDate(shiftDate(selectedDate, 1))}
+          onPress={() => setSelectedDate(addDays(selectedDate, 1))}
           accessibilityLabel="Next Day"
         >
           <Text style={styles.stepperArrow}>&gt;</Text>

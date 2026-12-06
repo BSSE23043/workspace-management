@@ -1,7 +1,11 @@
 // Pure functions that convert MySQL rows into the camelCase JSON objects
 // expected by the React Native manager screens.
 
-const { countDays, toTimestamp } = require('./dates');
+function toTimestamp(value) {
+  if (!value) return null;
+  const ms = new Date(value).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
 
 function mapMilestone(row) {
   return {
@@ -49,41 +53,14 @@ function mapRequirement(row, milestones, broadcasts, replies) {
   };
 }
 
-function countLeaveOverlaps(leave, allLeaves) {
-  const overlappingUsers = new Set();
-
-  for (const other of allLeaves) {
-    if (other.id === leave.id) continue;
-    if (other.status !== 'APPROVED') continue;
-    if (other.user_email === leave.user_email) continue;
-
-    const overlaps =
-      other.start_date <= leave.end_date && other.end_date >= leave.start_date;
-    if (overlaps) overlappingUsers.add(other.user_email);
-  }
-
-  return overlappingUsers.size;
-}
-
-function mapLeave(row, overlapCount) {
+function mapLeave(row) {
   return {
     id: row.id,
     userEmail: row.user_email,
     userId: row.user_email,
-    userName: row.user_name || '',
     startDate: row.start_date,
     endDate: row.end_date,
-    reason: row.reason,
     status: row.status,
-    type: 'Leave',
-    daysCount: countDays(row.start_date, row.end_date),
-    managerReviewComment: row.manager_review_comment || '',
-    reviewedByEmail: row.reviewed_by_email || null,
-    reviewedAt: row.reviewed_at || null,
-    teamOverlapStatus:
-      overlapCount > 0
-        ? `TEAM OVERLAP CHECK: ${overlapCount} member(s) on leave`
-        : 'TEAM OVERLAP CHECK: Clear',
   };
 }
 
@@ -106,10 +83,7 @@ function mapAttendanceLog(row) {
 }
 
 module.exports = {
-  mapMilestone,
-  mapTimelineEntry,
   mapRequirement,
-  countLeaveOverlaps,
   mapLeave,
   mapAttendanceLog,
 };
