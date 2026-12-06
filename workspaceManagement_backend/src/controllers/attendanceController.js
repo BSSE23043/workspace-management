@@ -198,10 +198,13 @@ const checkInWithSelfie = async (req, res) => {
     throw new HttpError(409, 'You have already checked in today.');
   }
 
-  if (nowTime > company.start_time) {
+  if (
+    nowTime < company.checkin_window_start ||
+    nowTime > company.checkin_window_end
+  ) {
     throw new HttpError(
       400,
-      `Check-in is closed for today. Your shift starts at ${company.start_time}.`
+      `Check-in is only available from ${company.checkin_window_start} to ${company.checkin_window_end}.`
     );
   }
 
@@ -241,10 +244,13 @@ const checkOutWithSelfie = async (req, res) => {
     throw new HttpError(409, 'You have already checked out today.');
   }
 
-  if (nowTime < company.end_time) {
+  if (
+    nowTime < company.checkout_window_start ||
+    nowTime > company.checkout_window_end
+  ) {
     throw new HttpError(
       400,
-      `Check-out is not open yet. Your shift ends at ${company.end_time}.`
+      `Check-out is only available from ${company.checkout_window_start} to ${company.checkout_window_end}.`
     );
   }
 
@@ -260,6 +266,8 @@ const checkOutWithSelfie = async (req, res) => {
   });
 
   res.status(201).json({ data: await buildCurrentPayload(email, company) });
+};
+
 const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const isValidDateOnly = (value) => {
   if (typeof value !== 'string' || !DATE_ONLY_RE.test(value)) return false;

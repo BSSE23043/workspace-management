@@ -6,7 +6,9 @@ const HttpError = require('../utils/httpError');
 
 const EARTH_RADIUS_METERS = 6371000;
 const MAX_ATTENDANCE_PHOTO_BYTES = 5 * 1024 * 1024;
-const ATTENDANCE_PHOTO_DIR = path.resolve(__dirname, '..', '..', 'uploads', 'attendance');
+const BACKEND_ROOT = path.resolve(__dirname, '..', '..');
+const ATTENDANCE_PHOTO_DIR = path.join(BACKEND_ROOT, 'uploads', 'attendance');
+const ATTENDANCE_SELFIE_DIR = path.join(BACKEND_ROOT, 'uploads', 'selfies');
 
 const saveAttendancePhoto = async (photoBase64) => {
   if (typeof photoBase64 !== 'string' || !photoBase64) {
@@ -139,7 +141,8 @@ const createPunchWithSelfie = async ({
 
 const listAttendanceByUser = async (userEmail) => {
   const [rows] = await pool.execute(
-    `SELECT al.id, al.user_email, al.is_checkin, al.distance_meters, al.photo_path,
+    `SELECT al.id, al.user_email, al.is_checkin, al.distance_meters,
+            al.photo_path, al.selfie_path,
             DATE_FORMAT(al.attendance_date, '%Y-%m-%d') AS log_date,
             TIME_FORMAT(al.attendance_date, '%H:%i') AS log_time,
             u.name
@@ -171,7 +174,10 @@ const listAttendanceByUser = async (userEmail) => {
       date,
       checkInTime: firstCheckIn ? firstCheckIn.log_time : null,
       checkOutTime: lastCheckOut ? lastCheckOut.log_time : null,
-      checkInPhotoId: firstCheckIn?.photo_path ? firstCheckIn.id : null,
+      checkInPhotoId:
+        firstCheckIn?.photo_path || firstCheckIn?.selfie_path
+          ? firstCheckIn.id
+          : null,
       distanceMeters:
         reference.distance_meters != null ? Number(reference.distance_meters) : null,
       status: 'PRESENT',
@@ -191,7 +197,11 @@ const getCompanyAttendance = async (companyId, startDate, endDate = startDate) =
             TIME_FORMAT(MAX(CASE WHEN al.is_checkin = 0 THEN al.attendance_date END), '%H:%i') AS check_out_time,
             SUBSTRING_INDEX(
               GROUP_CONCAT(
-                CASE WHEN al.is_checkin = 1 AND al.photo_path IS NOT NULL THEN al.id END
+                CASE
+                  WHEN al.is_checkin = 1
+                    AND (al.photo_path IS NOT NULL OR al.selfie_path IS NOT NULL)
+                  THEN al.id
+                END
                 ORDER BY al.attendance_date ASC SEPARATOR ','
               ),
               ',',
@@ -235,7 +245,7 @@ const getCompanyAttendance = async (companyId, startDate, endDate = startDate) =
 
 const getAttendancePhoto = async (attendanceId) => {
   const [rows] = await pool.execute(
-    `SELECT al.photo_path, u.company_id
+    `SELECT al.photo_path, al.selfie_path, u.company_id
        FROM attendance_logs al
        JOIN users u ON u.email = al.user_email
       WHERE al.id = ? AND al.is_checkin = 1
@@ -243,17 +253,37 @@ const getAttendancePhoto = async (attendanceId) => {
     [attendanceId]
   );
   const row = rows[0];
-  if (!row?.photo_path) return null;
+  if (!row || (!row.photo_path && !row.selfie_path)) return null;
 
-  const filename = path.basename(row.photo_path);
-  if (filename !== row.photo_path || !/^[0-9a-f-]+\.(?:jpg|png)$/i.test(filename)) {
-    throw new Error('Stored attendance photo path is invalid');
+  if (row.photo_path) {
+    const filename = path.basename(row.photo_path);
+    if (filename !== row.photo_path || !/^[0-9a-f-]+\.(?:jpg|png)$/i.test(filename)) {
+      throw new Error('Stored attendance photo path is invalid');
+    }
+
+    return {
+      companyId: row.company_id,
+      filePath: path.join(ATTENDANCE_PHOTO_DIR, filename),
+      contentType: filename.endsWith('.png') ? 'image/png' : 'image/jpeg',
+    };
+  }
+
+  const filePath = path.resolve(BACKEND_ROOT, row.selfie_path);
+  const relativePath = path.relative(ATTENDANCE_SELFIE_DIR, filePath);
+  const extension = path.extname(filePath).toLowerCase();
+  if (
+    !relativePath ||
+    relativePath.startsWith('..') ||
+    path.isAbsolute(relativePath) ||
+    !['.jpg', '.jpeg', '.png'].includes(extension)
+  ) {
+    throw new Error('Stored attendance selfie path is invalid');
   }
 
   return {
     companyId: row.company_id,
-    filePath: path.join(ATTENDANCE_PHOTO_DIR, filename),
-    contentType: filename.endsWith('.png') ? 'image/png' : 'image/jpeg',
+    filePath,
+    contentType: extension === '.png' ? 'image/png' : 'image/jpeg',
   };
 };
 

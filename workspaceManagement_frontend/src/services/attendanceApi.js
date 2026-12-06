@@ -18,18 +18,16 @@ export const fetchAttendanceStatus = async (userEmail) => {
   return payload && payload.data ? payload.data : null;
 };
 
-export const checkInToShift = async ({ userEmail, latitude, longitude }) => {
-  const response = await fetch(`${API_BASE_URL}/attendance/check-in`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userEmail, latitude, longitude }),
-export const checkInToShift = async ({ userEmail, latitude, longitude, photoBase64 }) => {
+export const checkInToShift = async ({
+  userEmail,
+  latitude,
+  longitude,
+  photoBase64,
+}) => {
   const payload = await request('/attendance/check-in', {
     method: 'POST',
     body: { userEmail, latitude, longitude, photoBase64 },
   });
-  const payload = await response.json();
-  if (!response.ok) throw new Error((payload && payload.error) || 'Request failed');
   return payload && payload.data ? payload.data : null;
 };
 
