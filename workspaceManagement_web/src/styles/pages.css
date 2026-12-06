@@ -276,3 +276,6 @@
   .action-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .geofence-grid { grid-template-columns: 1fr; }
 }
+
+/* ---------- Client portal ---------- */
+.milestone-list.is-readonly li { justify-content: flex-start; font-size: 14px; }

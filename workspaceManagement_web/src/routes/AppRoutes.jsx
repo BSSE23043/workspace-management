@@ -2,7 +2,6 @@ import { Route, Routes } from 'react-router-dom';
 import { HomeRedirect, RequireRole } from './guards';
 import LoginPage from '../pages/auth/LoginPage';
 import NotFoundPage from '../pages/NotFoundPage';
-import Placeholder from './Placeholder';
 import SuperAdminDashboardPage from '../pages/superAdmin/SuperAdminDashboardPage';
 import CompanyAdminsPage from '../pages/superAdmin/CompanyAdminsPage';
 import SuperAdminProfilePage from '../pages/superAdmin/SuperAdminProfilePage';
@@ -31,11 +30,12 @@ import MySalaryPage from '../pages/employee/MySalaryPage';
 import WorkAndRequestsPage from '../pages/employee/WorkAndRequestsPage';
 import MyTicketDetailPage from '../pages/employee/MyTicketDetailPage';
 import EmployeeProfilePage from '../pages/employee/EmployeeProfilePage';
-
-const P = (title, mirrors, step) => <Placeholder title={title} mirrors={mirrors} step={step} />;
+import ClientDashboardPage from '../pages/client/ClientDashboardPage';
+import ClientMilestonesPage from '../pages/client/ClientMilestonesPage';
+import ClientProfilePage from '../pages/client/ClientProfilePage';
 
 // Route table — one block per role portal, matching the mobile navigators
-// (tabs + stack screens). Later steps replace the placeholders.
+// (tabs + stack screens).
 const AppRoutes = () => (
   <Routes>
     <Route path="/" element={<HomeRedirect />} />
@@ -92,9 +92,9 @@ const AppRoutes = () => (
 
     {/* CLIENT — ClientNavigator */}
     <Route path="/client" element={<RequireRole role="CLIENT" />}>
-      <Route index element={P('Client Dashboard', 'ClientDashboardScreen', 10)} />
-      <Route path="milestones" element={P('My Requirements', 'MyRequirementsScreen', 10)} />
-      <Route path="profile" element={P('Client Profile', 'ProfileSettingsScreen', 10)} />
+      <Route index element={<ClientDashboardPage />} />
+      <Route path="milestones" element={<ClientMilestonesPage />} />
+      <Route path="profile" element={<ClientProfilePage />} />
     </Route>
 
     <Route path="*" element={<NotFoundPage />} />
