@@ -1,8 +1,8 @@
 // Database queries for manager requirements, milestones, and client broadcasts.
 
 const crypto = require('crypto');
-const { pool } = require('../../config/db');
-const { mapRequirement } = require('../helpers');
+const { pool } = require('../config/db');
+const { mapRequirement } = require('../utils/managerHelpers');
 
 const DEFAULT_MILESTONES = [
   'System Architecture Sign-Off',

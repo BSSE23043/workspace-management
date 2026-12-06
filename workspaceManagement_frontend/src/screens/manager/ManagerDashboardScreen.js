@@ -202,7 +202,7 @@ export const ManagerDashboardScreen = ({ navigation }) => {
         <View style={styles.controlsList}>
           <CardButton
             style={[styles.controlRow, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}
-            onPress={() => navigation.navigate('Team & Leave')}
+            onPress={() => navigation.navigate('Team Attendance')}
           >
             <View style={[styles.controlIconBox, { backgroundColor: '#DBEAFE' }]}>
               <Icon name="people" size={18} color="#1D4ED8" />

@@ -1,6 +1,6 @@
 // Simple user lookup queries shared by manager endpoints.
 
-const { pool } = require('../../config/db');
+const { pool } = require('../config/db');
 
 async function findUser(email) {
   const [rows] = await pool.execute(

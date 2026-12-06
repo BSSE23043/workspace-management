@@ -53,17 +53,6 @@ function mapRequirement(row, milestones, broadcasts, replies) {
   };
 }
 
-function mapLeave(row) {
-  return {
-    id: row.id,
-    userEmail: row.user_email,
-    userId: row.user_email,
-    startDate: row.start_date,
-    endDate: row.end_date,
-    status: row.status,
-  };
-}
-
 function mapAttendanceLog(row) {
   return {
     id: row.user_email,
@@ -84,6 +73,5 @@ function mapAttendanceLog(row) {
 
 module.exports = {
   mapRequirement,
-  mapLeave,
   mapAttendanceLog,
 };

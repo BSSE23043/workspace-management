@@ -86,7 +86,7 @@ repo/                                  (git root; branches: main, Samer, Umar[cu
 | SUPER_ADMIN | Tabs + stack | Dashboard, Company Admins | SuperAdminProfile. Hardcoded platform owner; manages Company Admin accounts (add/remove) |
 | ADMIN | Drawer → stack | — | AdminDashboard, CompanyProfile, EmployeeDirectory, EmployeeForm, AdminProfile. Custom drawer: Executive Dashboard, Profile & Theme, Logout (no reset/badge) |
 | HR | Tabs + stack | Dashboard, Attendance, Payroll, Tickets | SalaryConfig, HRTicketDetail, HRProfile |
-| MANAGER | Tabs + stack | Dashboard, Team & Leave, Tasks, Requirements | TeamLeaveRequests, TaskDetail, RequirementCoordination, ManagerProfile |
+| MANAGER | Tabs + stack | Dashboard, Team Attendance, Tasks, Requirements | TaskDetail, RequirementCoordination, ManagerProfile |
 | EMPLOYEE | Tabs + stack | Workspace, Attendance, Salary, Work & Requests | MyLeaveRequests, MyHRTickets, MyTasks, EmployeeProfile |
 | CLIENT | Tabs + stack | Dashboard, Milestones | ClientProfile (receives `onLogout` prop) |
 
@@ -211,19 +211,17 @@ exist anywhere in payroll; employee chips
 = real AsyncStorage users, no default demo selection), `HRProfileScreen`
 (read-only + DP upload; missing contact fields show `—`).
 
-**manager/** — all team lists are scoped to `u.managerId === currentUser.id` (real reports loaded
-from AsyncStorage `@wms_users`; no demo names/ids remain). `ManagerDashboardScreen` (real KPIs:
-attendance present/total, team task count + dual-deadline conflict count, pending team leaves,
-"Recent Team Tasks" list; empty states when nothing exists), `TeamAttendanceScreen`
-(SectionList of direct reports' logs for a shift-steppable date, 3-state pills, real
-present/on-leave/absent counts, empty state), `TeamLeaveRequestsScreen` (team-filtered approve/reject
-**requires** review comment; tab counts derived from real data; empty state), `TaskManagementScreen`
-(status tabs, create task w/ multi-assignee + dual deadlines + live conflict warning; engineer picker =
-real team; guards for no team / no assignee), `TaskDetailScreen` (progress, notes, edit modal, milestone
-sync toggle; real team, today-based date defaults), `RequirementCoordinationScreen` (requirements list
+**manager/** — manager-specific screens read shared data from backend APIs: company users,
+attendance, tasks, and requirements. `ManagerDashboardScreen` shows database-backed team KPIs,
+`TeamAttendanceScreen` shows punch-recorded and no-record attendance for a selected date,
+`TaskManagementScreen` (status tabs, create task w/ multi-assignee + dual deadlines + live conflict
+warning; engineer picker = real team; guards for no team / no assignee), `TaskDetailScreen` (progress,
+notes, edit modal, milestone sync toggle; real team, today-based date defaults),
+`RequirementCoordinationScreen` (requirements list
 guarded by an empty state, required Client Organization input, milestones, lifecycle state, private-task
 links from the selected requirement, client broadcasts authored by the current user),
-`ManagerProfileScreen` (read-only + DP upload; no stats/pulse card).
+`ManagerProfileScreen` (profile updates use the auth API; device preferences remain local).
+Manager leave requests and leave-based attendance status are not part of this feature.
 
 **employee/** — `EmployeeDashboardScreen` (attendance card w/ geofence distance, salary estimate),
 `AttendanceActionScreen` (**useReducer** GPS simulator, haversine INSIDE/OUTSIDE 200 m, blocks punch
@@ -504,8 +502,8 @@ lives exclusively in AsyncStorage `@wms_users`; screens load it into local state
     Requests" card (HR's own excluded): pending-first list with employee name, type, dates, days,
     and inline **Approve / Reject** buttons dispatching `approveLeave`/`rejectLeave` (comment auto:
     "Approved by HR" / "Rejected by HR"); decided requests show a status pill. Root cause: employee
-    `applyLeave` reached Redux, but HR had only an "Approved Leave" KPI and no listing (only Manager
-    had `TeamLeaveRequestsScreen`). Uses existing `useDispatch` + `leavesSlice` actions — no new
+    `applyLeave` reached Redux, but HR had only an "Approved Leave" KPI and no listing. Uses existing
+    `useDispatch` + `leavesSlice` actions — no new
     files or concepts.
   - **Approved leave now overrides an existing ABSENT record in HR attendance.**
     `CompanyAttendanceScreen.dateLogs` previously only checked approved leave when *synthesizing*
@@ -515,26 +513,23 @@ lives exclusively in AsyncStorage `@wms_users`; screens load it into local state
     verified punch (`PRESENT`/`CORRECTED_PRESENT`) are remapped to `ON_LEAVE` when
     `isOnApprovedLeave(leaves, userId, selectedDate)` is true; inline synth check now uses the same
     helper. Row detail line shows "Approved Leave — No Punch Required" (amber ON_LEAVE chip) for
-    both real and synthesized rows. Manager `TeamAttendanceScreen` already classified leave first —
-    no change needed.
+    both real and synthesized rows. Manager team attendance reports punch status only and does not
+    classify leave.
 - **2026-10-19** — **Manager demo data removed; every manager screen now shows only the real team.**
   - `seedData.js`: `SEED_ATTENDANCE`, `SEED_LEAVES`, `SEED_TASKS`, `SEED_REQUIREMENTS` emptied to `[]`
     (the four were only read by the Redux slices' initial state; `storageService` first-run seed now
     writes `[]` for those keys too). `SEED_COMPANY`, `SEED_SALARY_CONFIG`, `SEED_HR_TICKETS` kept
     (HR-owned demo, not manager).
-  - `ManagerDashboardScreen`: KPIs derive from AsyncStorage users filtered by
-    `u.managerId === currentUser.id` — `{presentCount}/{myTeam.length}` from today's `logs`,
-    `{teamTasks.length} ({conflictingTasks.length} Conflict)` from `assignedToIds`; conflicting tasks
-    + pending leaves + recent team tasks all team-scoped. Telemetry image card, fake conflict-details
-    fallback and hardcoded "Recent Team Milestones" replaced by dynamic "Recent Team Tasks" with an
-    empty state. Unused `Image`/`IMAGES` imports dropped.
+  - `ManagerDashboardScreen`: team users, attendance, tasks, and requirements load from backend APIs;
+    KPIs and recent tasks use the current manager's direct reports. Telemetry image card, fake
+    conflict-details fallback and hardcoded "Recent Team Milestones" replaced by dynamic "Recent Team
+    Tasks" with an empty state.
   - `TeamAttendanceScreen`: rewritten — sections built from the manager's real `teamIds` and today's
-    logs (`checkInTime`, geofence `distanceMeters`), real present/on-leave/absent counts, 3-state
-    status pill (PRESENT/ABSENT/ON_LEAVE), `ListEmptyComponent`, and a date stepper that shifts a
+    backend logs (`checkInTime`, geofence `distanceMeters`), present/absent counts, status pill
+    (PRESENT/ABSENT), `ListEmptyComponent`, and a date stepper that shifts a
     real `selectedDate` (defaults to device today, header formatted from it) instead of hardcoded dates.
-  - `TeamLeaveRequestsScreen`: tab counts + list filtered to `teamLeaves` (`teamIds` from `managerId`);
-    overlap pill reads stored `leave.teamOverlapStatus`; empty state distinguishes "no team members"
-    from "no requests yet".
+  - Manager leave-request review and leave-based attendance classification were removed; employee
+    leave requests and HR leave features remain separate.
   - `TaskManagementScreen` / `TaskDetailScreen`: engineer pickers = real `managerId` team; demo
     deadlines (`2026-10-22` / `2026-10-25`) → device today / today+7; `editAssignedIds` default `[]`
     (was `['EMP-089']`); unassigned footer → `"Unassigned"`; create-task guards for no-team and

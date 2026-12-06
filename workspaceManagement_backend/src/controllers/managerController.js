@@ -2,13 +2,13 @@
 // Each function validates the input, calls managerService, and sends JSON.
 
 const HttpError = require('../utils/httpError');
-const managerService = require('./managerService');
+const managerService = require('../services/managerService');
 const {
   LIFECYCLE_STATES,
   cleanEmail,
   cleanText,
   isValidDate,
-} = require('./helpers');
+} = require('../utils/managerHelpers');
 
 // ---------------------------------------------------------------------------
 // Small checks used by more than one handler
@@ -154,21 +154,6 @@ async function publishBroadcast(req, res) {
 }
 
 // ---------------------------------------------------------------------------
-// Team leave requests
-// ---------------------------------------------------------------------------
-
-async function listTeamLeaves(req, res) {
-  const managerEmail = cleanEmail(req.query.managerEmail);
-  if (!managerEmail) {
-    throw new HttpError(400, 'managerEmail query parameter is required');
-  }
-
-  await requireManager(managerEmail);
-  const data = await managerService.listTeamLeaves(managerEmail);
-  res.json({ data });
-}
-
-// ---------------------------------------------------------------------------
 // Team attendance
 // ---------------------------------------------------------------------------
 
@@ -200,6 +185,5 @@ module.exports = {
   toggleMilestone,
   removeMilestone,
   publishBroadcast,
-  listTeamLeaves,
   listTeamAttendance,
 };

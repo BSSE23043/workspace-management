@@ -9,7 +9,6 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/useTheme';
 import { fetchCompanyUsersApi } from '../../services/api';
-import { fetchTeamLeaves } from '../../services/leaveApi';
 import { fetchTeamAttendance } from '../../services/attendanceApi';
 import HeaderBar from '../../components/common/HeaderBar';
 import Icon from '../../components/common/Icon';
@@ -36,10 +35,9 @@ export const TeamAttendanceScreen = ({ navigation }) => {
   const [activeFilter, setActiveFilter] = useState('ALL');
   const [calendarVisible, setCalendarVisible] = useState(false);
 
-  // Users, team leaves and the selected day's punches all live in MySQL.
+  // The team roster and selected day's punches come from the backend.
   // The effect re-runs when the manager steps to another date.
   const [users, setUsers] = useState([]);
-  const [leaves, setLeaves] = useState([]);
   const [logs, setLogs] = useState([]);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
 
@@ -50,7 +48,6 @@ export const TeamAttendanceScreen = ({ navigation }) => {
       const managerEmail = currentUser?.email;
       const results = await Promise.allSettled([
         fetchCompanyUsersApi(currentUser?.companyId),
-        managerEmail ? fetchTeamLeaves(managerEmail) : Promise.resolve([]),
         managerEmail
           ? fetchTeamAttendance(managerEmail, selectedDate)
           : Promise.resolve([]),
@@ -58,9 +55,8 @@ export const TeamAttendanceScreen = ({ navigation }) => {
 
       if (cancelled) return;
 
-      const [usersResult, leavesResult, logsResult] = results;
+      const [usersResult, logsResult] = results;
       setUsers(usersResult.status === 'fulfilled' ? usersResult.value : []);
-      setLeaves(leavesResult.status === 'fulfilled' ? leavesResult.value : []);
       setLogs(logsResult.status === 'fulfilled' ? logsResult.value : []);
       setIsDataLoaded(true);
     };
@@ -79,16 +75,15 @@ export const TeamAttendanceScreen = ({ navigation }) => {
     [users, currentUser?.id]
   );
 
-  // Daily buckets: present, approved leave, otherwise absent.
+  // Show team members with a recorded punch separately from those without one.
   const groups = useMemo(
     () =>
       buildTeamAttendanceGroups({
         team: myTeam,
         logs,
-        leaves,
         date: selectedDate,
       }),
-    [myTeam, logs, leaves, selectedDate]
+    [myTeam, logs, selectedDate]
   );
 
   const filterPills = useMemo(
@@ -118,17 +113,12 @@ export const TeamAttendanceScreen = ({ navigation }) => {
     const pillStyle =
       item.status === 'PRESENT'
         ? styles.pillGreen
-        : item.status === 'ABSENT'
-        ? styles.pillRed
-        : styles.pillBlue;
+        : styles.pillRed;
     const textStyle =
       item.status === 'PRESENT'
         ? styles.textGreen
-        : item.status === 'ABSENT'
-        ? styles.textRed
-        : styles.textBlue;
-    const label =
-      item.status === 'PRESENT' ? 'PRESENT' : item.status === 'ABSENT' ? 'ABSENT' : 'ON LEAVE';
+        : styles.textRed;
+    const label = item.status === 'PRESENT' ? 'PRESENT' : 'ABSENT';
 
     return (
       <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}>
@@ -384,14 +374,12 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   pillGreen: { backgroundColor: '#DCFCE7' },
-  pillBlue: { backgroundColor: '#DBEAFE' },
   pillRed: { backgroundColor: '#FEE2E2' },
   statusText: {
     fontSize: 10,
     fontWeight: '800',
   },
   textGreen: { color: '#16A34A' },
-  textBlue: { color: '#1D4ED8' },
   textRed: { color: '#DC2626' },
   cardBottom: {
     flexDirection: 'row',

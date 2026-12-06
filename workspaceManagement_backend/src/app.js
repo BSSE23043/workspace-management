@@ -12,7 +12,7 @@ const taskRoutes = require('./routes/taskRoutes');
 const userRoutes = require('./routes/userRoutes');
 const attendanceRoutes = require('./routes/attendanceRoutes');
 const salaryRoutes = require('./routes/salaryRoutes');
-const managerRoutes = require('./manager/managerRoutes');
+const managerRoutes = require('./routes/managerRoutes');
 
 const app = express();
 

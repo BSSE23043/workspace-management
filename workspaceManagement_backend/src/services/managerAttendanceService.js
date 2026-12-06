@@ -1,7 +1,7 @@
 // Daily attendance queries for a manager's direct reports.
 
-const { pool } = require('../../config/db');
-const { mapAttendanceLog } = require('../helpers');
+const { pool } = require('../config/db');
+const { mapAttendanceLog } = require('../utils/managerHelpers');
 
 async function listTeamAttendance(managerEmail, date) {
   const [rows] = await pool.execute(
