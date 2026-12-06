@@ -110,6 +110,7 @@ CREATE TABLE attendance_logs (
     attendance_date DATETIME NOT NULL,
     is_checkin TINYINT(1) NOT NULL COMMENT '1 = check-in, 0 = check-out',
     distance_meters DECIMAL(8,1) NULL COMMENT 'Radial distance from company geofence at punch (m)',
+    selfie_path VARCHAR(500) NULL COMMENT 'Server-stored path to the selfie image captured at punch',
     PRIMARY KEY (id),
     INDEX idx_attendance_user_date (user_email, attendance_date),
     CONSTRAINT fk_attendance_logs_user

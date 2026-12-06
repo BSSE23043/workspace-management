@@ -23,3 +23,15 @@ Thumbs.db
 # caches
 .eslintcache
 *.tsbuildinfo
+
+# Android / Gradle build artifacts
+.gradle/
+build/
+*.apk
+*.aab
+
+# Backend uploaded files (user-generated content)
+workspaceManagement_backend/uploads/
+
+# React Native
+__meta__/

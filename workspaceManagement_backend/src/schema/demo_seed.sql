@@ -201,15 +201,37 @@ INSERT INTO ticket_messages (
 -- Demo attendance history for the demo employee (historical, not today)
 -- ----------------------------------------------------------------------------
 INSERT INTO attendance_logs (
-    id, user_email, attendance_date, is_checkin, distance_meters
+    id, user_email, attendance_date, is_checkin, distance_meters, selfie_path
 ) VALUES (
     'al-001',
     'employee2@grt.com',
     '2026-10-18 09:00:00',
     1,
-    14.2
+    14.2,
+    NULL
 ) ON DUPLICATE KEY UPDATE
     user_email = VALUES(user_email),
     attendance_date = VALUES(attendance_date),
     is_checkin = VALUES(is_checkin),
-    distance_meters = VALUES(distance_meters);
+    distance_meters = VALUES(distance_meters),
+    selfie_path = VALUES(selfie_path);
+
+-- Today's demo check-in for the demo employee — inside the office geofence
+-- (14.2 m from CO-001 at Lahore, 31.5204 / 74.3587, within the 200 m radius).
+-- This ensures the employee appears as checked-in today so the selfie
+-- verification flow can be tested end-to-end.
+INSERT INTO attendance_logs (
+    id, user_email, attendance_date, is_checkin, distance_meters, selfie_path
+) VALUES (
+    'al-today-checkin',
+    'employee2@grt.com',
+    DATE_FORMAT(NOW(), '%Y-%m-%d 09:00:00'),
+    1,
+    14.2,
+    NULL
+) ON DUPLICATE KEY UPDATE
+    user_email = VALUES(user_email),
+    attendance_date = VALUES(attendance_date),
+    is_checkin = VALUES(is_checkin),
+    distance_meters = VALUES(distance_meters),
+    selfie_path = VALUES(selfie_path);

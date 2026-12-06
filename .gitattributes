@@ -1,0 +1,26 @@
+# Auto-detect text files and normalize line endings to LF in the repository.
+# On Windows checkout, Git will convert LF → CRLF automatically (core.autocrlf=true).
+* text=auto
+
+# Explicitly enforce LF for source code files (prevents CRLF/LF mixups on Windows).
+*.js text eol=lf
+*.jsx text eol=lf
+*.json text eol=lf
+*.sql text eol=lf
+*.md text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.xml text eol=lf
+*.gradle text eol=lf
+*.properties text eol=lf
+*.gitignore text eol=lf
+
+# Binary files — leave as-is.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.apk binary
+*.dex binary
+*.so binary
