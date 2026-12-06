@@ -74,14 +74,21 @@ PREPARE stmt FROM @sql;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
 
-SET @has_manager_review_comment = (
+SET @has_legacy_manager_review_comment = (
   SELECT COUNT(*) FROM information_schema.columns
    WHERE table_schema = @schema_name AND table_name = 'leave_requests'
      AND column_name = 'manager_review_comment'
 );
-SET @sql = IF(@has_manager_review_comment = 0,
-  'ALTER TABLE leave_requests ADD COLUMN manager_review_comment TEXT NULL AFTER status',
-  'SELECT 1');
+SET @has_hr_review_comment = (
+  SELECT COUNT(*) FROM information_schema.columns
+   WHERE table_schema = @schema_name AND table_name = 'leave_requests'
+     AND column_name = 'hr_review_comment'
+);
+SET @sql = IF(@has_hr_review_comment = 0 AND @has_legacy_manager_review_comment > 0,
+  'ALTER TABLE leave_requests CHANGE COLUMN manager_review_comment hr_review_comment TEXT NULL COMMENT ''Comment written by the HR reviewer''',
+  IF(@has_hr_review_comment = 0,
+    'ALTER TABLE leave_requests ADD COLUMN hr_review_comment TEXT NULL COMMENT ''Comment written by the HR reviewer'' AFTER status',
+    'SELECT 1'));
 PREPARE stmt FROM @sql;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;

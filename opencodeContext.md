@@ -425,8 +425,8 @@ The theme flag was moved out of the old `ThemeContext` into the `theme` slice (s
   `src/schema/wms_schema.sql` (14 tables); `hr_tickets` has `event_date DATE NULL` and a widened
   `status` enum (`OPEN`/`APPROVED`/`IN_PROGRESS`/`RESOLVED`/`REJECTED`), `schedule` times are
   `TIME`, and `attendance_logs` has `distance_meters DECIMAL(8,1)`. `leave_requests` has
-  `manager_review_comment`, `reviewed_by_email` and `reviewed_at` for manager decisions; existing
-  databases need `src/manager/manager_upgrade.sql` once (it also adds the older
+  `hr_review_comment`, `reviewed_by_email` and `reviewed_at` for HR decisions; existing
+  databases need `src/schema/hr_attendance_upgrade.sql` once (it also adds the older
   `attendance_logs.distance_meters` column). Demo data:
   `src/schema/demo_seed.sql` (company `CO-001` "Global Research Trends" + users `admin@grt.com`,
   `manager@grt.com`, `hr@grt.com`, `employee2@grt.com`, `client@grt.com`, all password `123456`;
