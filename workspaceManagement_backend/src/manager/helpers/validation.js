@@ -1,5 +1,4 @@
-// Small helpers shared by the manager controller and service.
-// Keeping them here makes the rest of the code easier to read.
+// Input cleaning and validation helpers shared across manager endpoints.
 
 const LIFECYCLE_STATES = ['IN_PROGRESS', 'AWAITING_CLIENT', 'COMPLETED'];
 
@@ -23,17 +22,9 @@ function isValidDate(value) {
   );
 }
 
-function countDays(startDate, endDate) {
-  const day = 1000 * 60 * 60 * 24;
-  const start = new Date(`${startDate}T00:00:00Z`);
-  const end = new Date(`${endDate}T00:00:00Z`);
-  return Math.max(1, Math.round((end - start) / day) + 1);
-}
-
 module.exports = {
   LIFECYCLE_STATES,
   cleanEmail,
   cleanText,
   isValidDate,
-  countDays,
 };

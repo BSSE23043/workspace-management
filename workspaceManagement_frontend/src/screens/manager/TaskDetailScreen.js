@@ -40,40 +40,50 @@ export const TaskDetailScreen = ({ navigation, route }) => {
 
   const taskId = route?.params?.taskId;
 
-  // Tasks now come from MySQL through the backend API. Read them on mount and
-  // refresh on focus so edits made here always show the latest saved data.
+  // Tasks and company users come from MySQL. Reload both on mount and on focus
+  // so edits and newly provisioned engineers always show up fresh.
   const [tasks, setTasks] = useState([]);
+  const [users, setUsers] = useState([]);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
   const [loadError, setLoadError] = useState('');
+
   useEffect(() => {
+    let cancelled = false;
+
     const load = async () => {
-      try {
-        setTasks(await loadTasks({ companyId: currentUser?.companyId }));
+      const companyId = currentUser?.companyId;
+      const [tasksResult, usersResult] = await Promise.allSettled([
+        loadTasks({ companyId }),
+        fetchCompanyUsersApi(companyId),
+      ]);
+
+      if (cancelled) return;
+
+      if (tasksResult.status === 'fulfilled') {
+        setTasks(tasksResult.value);
         setLoadError('');
-      } catch (err) {
-        setLoadError(err.message || 'Could not load tasks from the database.');
-      } finally {
-        setIsDataLoaded(true);
+      } else {
+        setLoadError(tasksResult.reason?.message || 'Could not load tasks from the database.');
       }
-    };
-    load();
-    const unsubscribe = navigation.addListener('focus', load);
-    return () => unsubscribe();
-  }, [navigation, currentUser?.companyId]);
 
-  const task = findTaskById(tasks, taskId) || tasks[0];
-
-  // Users are loaded from MySQL through the company users endpoint.
-  const [users, setUsers] = useState([]);
-  useEffect(() => {
-    (async () => {
-      try {
-        setUsers(await fetchCompanyUsersApi(currentUser?.companyId));
-      } catch (e) {
+      if (usersResult.status === 'fulfilled') {
+        setUsers(usersResult.value);
+      } else {
         setUsers([]);
       }
-    })();
-  }, [currentUser?.companyId]);
+
+      setIsDataLoaded(true);
+    };
+
+    load();
+    const unsubscribe = navigation.addListener('focus', load);
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [navigation, currentUser?.companyId]);
+
+  const task = taskId ? findTaskById(tasks, taskId) : tasks[0];
 
   // Engineers assignable by this manager = their own direct reports.
   const engineers = getDirectReports(users, currentUser?.id);

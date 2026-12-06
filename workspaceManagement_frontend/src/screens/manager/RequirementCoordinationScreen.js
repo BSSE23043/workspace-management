@@ -43,41 +43,11 @@ export const RequirementCoordinationScreen = ({ navigation }) => {
   const { getRolePalette } = useTheme();
   const palette = getRolePalette('MANAGER');
 
-  // Requirements live in MySQL and are authored by this manager. Reload on
-  // focus so client replies and milestone changes always show up fresh.
+  // Requirements and company clients live in MySQL. Reload both on mount and
+  // on focus so client replies, milestone changes, and newly added CLIENT
+  // accounts always show up fresh.
   const [requirements, setRequirements] = useState([]);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const load = async () => {
-      if (!currentUser?.email) {
-        setIsDataLoaded(true);
-        return;
-      }
-      try {
-        const data = await fetchManagerRequirements(currentUser.email);
-        if (!cancelled) setRequirements(data);
-      } catch (err) {
-        if (!cancelled) {
-          Alert.alert(
-            'Requirement Database Error',
-            err.message || 'Could not load requirements.'
-          );
-        }
-      } finally {
-        if (!cancelled) setIsDataLoaded(true);
-      }
-    };
-
-    load();
-    const unsubscribe = navigation.addListener('focus', load);
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
-  }, [navigation, currentUser?.email]);
 
   const [selectedReqId, setSelectedReqId] = useState(null);
   const activeReq = getSelectedRequirement(requirements, selectedReqId);
@@ -89,7 +59,7 @@ export const RequirementCoordinationScreen = ({ navigation }) => {
   const [calendarVisible, setCalendarVisible] = useState(false);
 
   // Client Organization dropdown. Clients are CLIENT accounts provisioned for
-  // this manager's company and now come from the company users endpoint.
+  // this manager's company and come from the company users endpoint.
   const [clients, setClients] = useState([]);
   const [clientsLoaded, setClientsLoaded] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState(null);
@@ -98,23 +68,43 @@ export const RequirementCoordinationScreen = ({ navigation }) => {
   useEffect(() => {
     let cancelled = false;
 
-    (async () => {
-      try {
-        const users = await fetchCompanyUsersApi(currentUser?.companyId);
-        if (!cancelled) {
-          setClients(getCompanyClients(users, currentUser?.companyId));
-        }
-      } catch {
-        if (!cancelled) setClients([]);
-      } finally {
-        if (!cancelled) setClientsLoaded(true);
-      }
-    })();
+    const load = async () => {
+      const [reqsResult, usersResult] = await Promise.allSettled([
+        currentUser?.email
+          ? fetchManagerRequirements(currentUser.email)
+          : Promise.resolve([]),
+        currentUser?.companyId
+          ? fetchCompanyUsersApi(currentUser.companyId)
+          : Promise.resolve([]),
+      ]);
 
+      if (cancelled) return;
+
+      if (reqsResult.status === 'fulfilled') {
+        setRequirements(reqsResult.value);
+      } else {
+        Alert.alert(
+          'Requirement Database Error',
+          reqsResult.reason?.message || 'Could not load requirements.'
+        );
+      }
+      setIsDataLoaded(true);
+
+      if (usersResult.status === 'fulfilled') {
+        setClients(getCompanyClients(usersResult.value, currentUser?.companyId));
+      } else {
+        setClients([]);
+      }
+      setClientsLoaded(true);
+    };
+
+    load();
+    const unsubscribe = navigation.addListener('focus', load);
     return () => {
       cancelled = true;
+      unsubscribe();
     };
-  }, [currentUser?.companyId]);
+  }, [navigation, currentUser?.email, currentUser?.companyId]);
 
   const selectedClient = clients.find((c) => c.id === selectedClientId) || null;
 

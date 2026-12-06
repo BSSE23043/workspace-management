@@ -22,11 +22,13 @@ import {
   addDays,
   buildCreateTaskPayload,
   filterTasksByStatus,
+  filterTasksForTeam,
   getAssigneeLabel,
   getDeadlineRisk,
   getDirectReports,
   getTaskDeadlineRisk,
   getTaskProgressLabel,
+  getTeamIds,
   todayStr as getTodayStr,
 } from './helpers';
 
@@ -39,35 +41,45 @@ export const TaskManagementScreen = ({ navigation }) => {
   // on mount and refresh on every focus so a task created/edited elsewhere
   // (manager board, employee progress, …) shows up.
   const [tasks, setTasks] = useState([]);
+  const [users, setUsers] = useState([]);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
   const [loadError, setLoadError] = useState('');
-  useEffect(() => {
-    const load = async () => {
-      try {
-        setTasks(await loadTasks({ companyId: currentUser?.companyId }));
-        setLoadError('');
-      } catch (err) {
-        setLoadError(err.message || 'Could not load tasks from the database.');
-      } finally {
-        setIsDataLoaded(true);
-      }
-    };
-    load();
-    const unsubscribe = navigation.addListener('focus', load);
-    return () => unsubscribe();
-  }, [navigation, currentUser?.companyId]);
 
-  // Team members are loaded from MySQL (Redux no longer stores the user list).
-  const [users, setUsers] = useState([]);
   useEffect(() => {
-    (async () => {
-      try {
-        setUsers(await fetchCompanyUsersApi(currentUser?.companyId));
-      } catch (e) {
+    let cancelled = false;
+
+    const load = async () => {
+      const companyId = currentUser?.companyId;
+      const [tasksResult, usersResult] = await Promise.allSettled([
+        loadTasks({ companyId }),
+        fetchCompanyUsersApi(companyId),
+      ]);
+
+      if (cancelled) return;
+
+      if (tasksResult.status === 'fulfilled') {
+        setTasks(tasksResult.value);
+        setLoadError('');
+      } else {
+        setLoadError(tasksResult.reason?.message || 'Could not load tasks from the database.');
+      }
+
+      if (usersResult.status === 'fulfilled') {
+        setUsers(usersResult.value);
+      } else {
         setUsers([]);
       }
-    })();
-  }, [currentUser?.companyId]);
+
+      setIsDataLoaded(true);
+    };
+
+    load();
+    const unsubscribe = navigation.addListener('focus', load);
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [navigation, currentUser?.companyId]);
 
   const [activeTab, setActiveTab] = useState('ALL');
   const [isCreateOpen, setIsCreateOpen] = useState(true);
@@ -86,6 +98,8 @@ export const TaskManagementScreen = ({ navigation }) => {
 
   // Engineers assignable by this manager = their own direct reports.
   const engineers = getDirectReports(users, currentUser?.id);
+  const teamIds = getTeamIds(engineers);
+  const teamTasks = filterTasksForTeam(tasks, teamIds);
 
   const toggleEngineer = (id) => {
     if (assignedToIds.includes(id)) {
@@ -103,7 +117,7 @@ export const TaskManagementScreen = ({ navigation }) => {
     clientDeadline
   );
 
-  const filteredTasks = filterTasksByStatus(tasks, activeTab);
+  const filteredTasks = filterTasksByStatus(teamTasks, activeTab);
 
   const handleCreateTask = async () => {
     if (!taskTitle.trim()) {

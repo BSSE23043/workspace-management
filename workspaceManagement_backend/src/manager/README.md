@@ -1,16 +1,20 @@
 # Manager backend
 
-This folder contains everything the manager portal needs from the API.
+This folder contains everything the manager portal needs from `/api/manager`.
 
-## Files
+## Files & Folders
 
-| File | Job |
+| Path | Job |
 | --- | --- |
 | `managerRoutes.js` | Lists every URL under `/api/manager` |
-| `managerController.js` | Reads request data, validates it, sends the response |
-| `managerService.js` | Runs the MySQL queries |
-| `managerHelpers.js` | Small shared functions (email/date cleanup, day count) |
-| `manager_upgrade.sql` | One-time database upgrade for manager leave reviews + attendance distance |
+| `managerController.js` | Reads request data, validates it, sends JSON |
+| `managerService.js` | Re-exports all domain services from `services/` |
+| `services/userService.js` | User lookup queries |
+| `services/requirementService.js` | Requirements, milestones, and broadcasts SQL |
+| `services/leaveService.js` | Read-only team leaves SQL (used for attendance status) |
+| `services/attendanceService.js` | Daily team attendance aggregation SQL |
+| `helpers/` | Shared validation (`validation.js`), date/timestamp (`dates.js`), and row mappers (`mappers.js`) |
+| `manager_upgrade.sql` | One-time database upgrade for leave review columns + attendance distance |
 
 ## Request flow
 
@@ -18,10 +22,12 @@ This folder contains everything the manager portal needs from the API.
 React Native screen
       |
       v
-GET /api/manager/leaves?managerEmail=...
+GET /api/manager/attendance?managerEmail=...
       |
       v
-managerRoutes.js  ->  managerController.js  ->  managerService.js  ->  MySQL
+managerRoutes.js -> managerController.js -> services/* (via managerService.js) -> MySQL
+                                                  |
+                                              helpers/*
 ```
 
 ## Endpoints
@@ -37,7 +43,7 @@ managerRoutes.js  ->  managerController.js  ->  managerService.js  ->  MySQL
 - `DELETE /api/manager/requirements/:id/milestones/:milestoneId`
 - `POST /api/manager/requirements/:id/broadcasts`
 
-### Team leaves
+### Team leaves (read-only)
 
 - `GET /api/manager/leaves?managerEmail=...`
 

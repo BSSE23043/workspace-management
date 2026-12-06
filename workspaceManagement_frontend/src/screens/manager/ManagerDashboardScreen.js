@@ -28,7 +28,7 @@ export const ManagerDashboardScreen = ({ navigation }) => {
   const [tasks, setTasks] = useState([]);
   const [requirements, setRequirements] = useState([]);
   const [logs, setLogs] = useState([]);
-  const [taskError, setTaskError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [isDataLoaded, setIsDataLoaded] = useState(false);
 
   useEffect(() => {
@@ -55,23 +55,39 @@ export const ManagerDashboardScreen = ({ navigation }) => {
       const [usersResult, tasksResult, requirementsResult, attendanceResult] =
         results;
 
-      setUsers(usersResult.status === 'fulfilled' ? usersResult.value : []);
+      const failedParts = [];
+      if (usersResult.status === 'fulfilled') {
+        setUsers(usersResult.value);
+      } else {
+        setUsers([]);
+        failedParts.push('team roster');
+      }
 
       if (tasksResult.status === 'fulfilled') {
         setTasks(tasksResult.value);
-        setTaskError('');
       } else {
-        setTaskError(
-          tasksResult.reason?.message ||
-            'Could not load tasks from the database.'
-        );
+        setTasks([]);
+        failedParts.push('tasks');
       }
 
-      setRequirements(
-        requirementsResult.status === 'fulfilled' ? requirementsResult.value : []
-      );
-      setLogs(
-        attendanceResult.status === 'fulfilled' ? attendanceResult.value : []
+      if (requirementsResult.status === 'fulfilled') {
+        setRequirements(requirementsResult.value);
+      } else {
+        setRequirements([]);
+        failedParts.push('requirements');
+      }
+
+      if (attendanceResult.status === 'fulfilled') {
+        setLogs(attendanceResult.value);
+      } else {
+        setLogs([]);
+        failedParts.push('attendance');
+      }
+
+      setLoadError(
+        failedParts.length > 0
+          ? `Could not load ${failedParts.join(', ')} from the database.`
+          : ''
       );
       setIsDataLoaded(true);
     };
@@ -173,9 +189,9 @@ export const ManagerDashboardScreen = ({ navigation }) => {
           </View>
         </View>
 
-        {taskError ? (
+        {loadError ? (
           <Text style={styles.dataErrorText}>
-            Task database unavailable: {taskError}
+            Database unavailable: {loadError}
           </Text>
         ) : null}
 

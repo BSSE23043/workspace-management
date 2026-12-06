@@ -8,7 +8,7 @@ const {
   cleanEmail,
   cleanText,
   isValidDate,
-} = require('./managerHelpers');
+} = require('./helpers');
 
 // ---------------------------------------------------------------------------
 // Small checks used by more than one handler
