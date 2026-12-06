@@ -93,6 +93,14 @@ workspaceManagement_frontend/src/config/api.js
 | PATCH | `/api/tasks/:id/status` | Update status/progress (+ timeline note) |
 | PATCH | `/api/tasks/:id/milestone-sync` | Mark/unmark client milestone sync |
 | POST | `/api/tasks/:id/logs` | Add a progress-log / timeline message |
+| GET | `/api/attendance/company?hrEmail=...&date=YYYY-MM-DD` | Company attendance for HR, including photo record IDs |
+| GET | `/api/attendance/photos/:attendanceId?hrEmail=...` | View a same-company employee check-in photo (HR only) |
+| GET | `/api/leaves/hr?hrEmail=...` | Company leave requests |
+| PATCH | `/api/leaves/hr/:leaveId/status` | Approve or reject a pending leave request |
+| GET | `/api/tickets/hr?hrEmail=...` | HR ticket queue |
+| PATCH | `/api/tickets/:ticketId/status` | Update a company ticket status |
+| PUT | `/api/salary/company` | Save company salary policy |
+| PUT | `/api/salary/employees/:userEmail` | Save an employee salary override |
 
 ## 4. What `taskApi.js` does (read AND write)
 
@@ -141,3 +149,19 @@ Get-Content -Raw 'src\schema\tasks_upgrade.sql' | & 'C:\xampp\mysql\bin\mysql.ex
 
 This adds `tasks.priority`, `tasks.is_milestone_synced`, `tasks.created_at`
 and creates the `task_logs` table.
+
+Existing databases must also run the manager and HR upgrades after the base
+schema has been installed:
+
+```powershell
+Get-Content -Raw 'src\manager\manager_upgrade.sql' | & 'C:\xampp\mysql\bin\mysql.exe' -u root
+Get-Content -Raw 'src\schema\hr_attendance_upgrade.sql' | & 'C:\xampp\mysql\bin\mysql.exe' -u root
+```
+
+The HR upgrade adds the configurable punch windows, check-in photo path, and
+leave-review metadata. Attendance photos are stored in
+`workspaceManagement_backend/uploads/attendance`; only generated filenames
+are stored in MySQL. Check-in requires a JPEG or PNG image up to 5 MB.
+
+The schedule stores shift start/end and inclusive check-in/check-out windows.
+The demo defaults are 09:00–10:00 for check-in and 17:00–18:00 for check-out.

@@ -15,7 +15,7 @@ const parseWorkingDays = (raw) => {
   }
 };
 
-const mapCompanyRow = (row, salaryRow) => {
+const mapCompanyRow = (row, salaryRow, scheduleRow) => {
   if (!row) {
     return {
       companyId: '',
@@ -30,6 +30,12 @@ const mapCompanyRow = (row, salaryRow) => {
       standardWorkingDaysPerMonth: 22,
       defaultAbsenceDeduction: 5000,
       currency: 'PKR',
+      shiftStartTime: '09:00',
+      shiftEndTime: '17:00',
+      checkInWindowStart: '09:00',
+      checkInWindowEnd: '10:00',
+      checkOutWindowStart: '17:00',
+      checkOutWindowEnd: '18:00',
     };
   }
 
@@ -51,6 +57,12 @@ const mapCompanyRow = (row, salaryRow) => {
     defaultAbsenceDeduction:
       row.rate_absent !== null ? Number(row.rate_absent) : 5000,
     currency: row.currency || 'PKR',
+    shiftStartTime: scheduleRow?.start_time || '09:00',
+    shiftEndTime: scheduleRow?.end_time || '17:00',
+    checkInWindowStart: scheduleRow?.checkin_window_start || '09:00',
+    checkInWindowEnd: scheduleRow?.checkin_window_end || '10:00',
+    checkOutWindowStart: scheduleRow?.checkout_window_start || '17:00',
+    checkOutWindowEnd: scheduleRow?.checkout_window_end || '18:00',
   };
 };
 
@@ -73,10 +85,20 @@ const getCompanyProfile = async (req, res) => {
       'SELECT * FROM salary_configs WHERE company_id = ? AND user_email IS NULL LIMIT 1',
       [companyId]
     );
+    const [scheduleRows] = await pool.query(
+      `SELECT TIME_FORMAT(starting_time, '%H:%i') AS start_time,
+              TIME_FORMAT(ending_time, '%H:%i') AS end_time,
+              TIME_FORMAT(checkin_window_start, '%H:%i') AS checkin_window_start,
+              TIME_FORMAT(checkin_window_end, '%H:%i') AS checkin_window_end,
+              TIME_FORMAT(checkout_window_start, '%H:%i') AS checkout_window_start,
+              TIME_FORMAT(checkout_window_end, '%H:%i') AS checkout_window_end
+         FROM schedule WHERE company_id = ? LIMIT 1`,
+      [companyId]
+    );
 
     return res.json({
       success: true,
-      company: mapCompanyRow(companyRows[0], salaryRows[0]),
+      company: mapCompanyRow(companyRows[0], salaryRows[0], scheduleRows[0]),
     });
   } catch (err) {
     console.error('[adminController.getCompanyProfile] Error:', err);
@@ -107,6 +129,12 @@ const updateCompanyProfile = async (req, res) => {
       workingDays,
       standardWorkingDaysPerMonth,
       defaultAbsenceDeduction,
+      shiftStartTime,
+      shiftEndTime,
+      checkInWindowStart,
+      checkInWindowEnd,
+      checkOutWindowStart,
+      checkOutWindowEnd,
     } = req.body;
 
     const trimmedName = String(name || '').trim() || 'Company';
@@ -132,6 +160,31 @@ const updateCompanyProfile = async (req, res) => {
     const rateAbsent = Number.isFinite(Number(defaultAbsenceDeduction))
       ? Number(defaultAbsenceDeduction)
       : 5000;
+    const scheduleTimes = [
+      shiftStartTime,
+      shiftEndTime,
+      checkInWindowStart,
+      checkInWindowEnd,
+      checkOutWindowStart,
+      checkOutWindowEnd,
+    ].map((value) => String(value || '').trim());
+    const isValidTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+    if (!scheduleTimes.every(isValidTime)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Shift and punch window times must use 24-hour HH:mm format.',
+      });
+    }
+    if (
+      scheduleTimes[2] > scheduleTimes[3] ||
+      scheduleTimes[4] > scheduleTimes[5] ||
+      scheduleTimes[0] > scheduleTimes[1]
+    ) {
+      return res.status(400).json({
+        success: false,
+        error: 'Each shift and punch window must end at or after its start time.',
+      });
+    }
 
     await connection.beginTransaction();
 
@@ -189,6 +242,29 @@ const updateCompanyProfile = async (req, res) => {
       [trimmedName, companyId]
     );
 
+    await connection.query(
+      `INSERT INTO schedule
+        (company_id, starting_time, ending_time, checkin_window_start,
+         checkin_window_end, checkout_window_start, checkout_window_end)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         starting_time = VALUES(starting_time),
+         ending_time = VALUES(ending_time),
+         checkin_window_start = VALUES(checkin_window_start),
+         checkin_window_end = VALUES(checkin_window_end),
+         checkout_window_start = VALUES(checkout_window_start),
+         checkout_window_end = VALUES(checkout_window_end)`,
+      [
+        companyId,
+        `${scheduleTimes[0]}:00`,
+        `${scheduleTimes[1]}:00`,
+        `${scheduleTimes[2]}:00`,
+        `${scheduleTimes[3]}:00`,
+        `${scheduleTimes[4]}:00`,
+        `${scheduleTimes[5]}:00`,
+      ]
+    );
+
     // Upsert company-wide default in salary_configs (where user_email IS NULL)
     const [salaryRows] = await connection.query(
       'SELECT id FROM salary_configs WHERE company_id = ? AND user_email IS NULL LIMIT 1',
@@ -221,10 +297,24 @@ const updateCompanyProfile = async (req, res) => {
       'SELECT * FROM salary_configs WHERE company_id = ? AND user_email IS NULL LIMIT 1',
       [companyId]
     );
+    const [updatedScheduleRows] = await connection.query(
+      `SELECT TIME_FORMAT(starting_time, '%H:%i') AS start_time,
+              TIME_FORMAT(ending_time, '%H:%i') AS end_time,
+              TIME_FORMAT(checkin_window_start, '%H:%i') AS checkin_window_start,
+              TIME_FORMAT(checkin_window_end, '%H:%i') AS checkin_window_end,
+              TIME_FORMAT(checkout_window_start, '%H:%i') AS checkout_window_start,
+              TIME_FORMAT(checkout_window_end, '%H:%i') AS checkout_window_end
+         FROM schedule WHERE company_id = ? LIMIT 1`,
+      [companyId]
+    );
 
     return res.json({
       success: true,
-      company: mapCompanyRow(updatedCompanyRows[0], updatedSalaryRows[0]),
+      company: mapCompanyRow(
+        updatedCompanyRows[0],
+        updatedSalaryRows[0],
+        updatedScheduleRows[0]
+      ),
     });
   } catch (err) {
     await connection.rollback();

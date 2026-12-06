@@ -447,6 +447,7 @@ export const AttendanceActionScreen = ({ navigation }) => {
       setIsPageScrollEnabled(true);
     }
   }, []);
+  const [attendancePhoto, setAttendancePhoto] = useState(null);
 
   const loadStatus = useCallback(async () => {
     const email = currentUser?.email;
@@ -588,6 +589,8 @@ export const AttendanceActionScreen = ({ navigation }) => {
         gpsState.locationError ||
           'Waiting for a valid GPS location. Refresh your location and try again.'
       );
+    if (!isCheckedIn && !attendancePhoto?.base64) {
+      Alert.alert('Check-In Photo Required', 'Take a photo before checking in.');
       return;
     }
 
@@ -672,6 +675,10 @@ export const AttendanceActionScreen = ({ navigation }) => {
       setStatus(data);
       setSelfieStep('none');
       setSelfieUri(null);
+        ...(!isCheckedIn ? { photoBase64: attendancePhoto.base64 } : {}),
+      });
+      setStatus(data);
+      if (!isCheckedIn) setAttendancePhoto(null);
       Alert.alert(
         isCheckedIn ? 'Check-Out Confirmed' : 'Check-In Confirmed',
         isCheckedIn
@@ -806,6 +813,13 @@ export const AttendanceActionScreen = ({ navigation }) => {
                   : '—'}
             </Text>
           </View>
+          {status?.schedule ? (
+            <Text style={[styles.logSub, { marginTop: 6 }]}>
+              Check-in: {status.schedule.checkInWindowStart}–{status.schedule.checkInWindowEnd}
+              {' • '}
+              Check-out: {status.schedule.checkOutWindowStart}–{status.schedule.checkOutWindowEnd}
+            </Text>
+          ) : null}
 
           {isStatusLoading && !status ? (
             <Text style={[styles.logSub, { marginTop: 6 }]}>Syncing attendance…</Text>
@@ -833,6 +847,32 @@ export const AttendanceActionScreen = ({ navigation }) => {
           ) : null}
         </View>
 
+        {!isCheckedIn && !isCompleted ? (
+          <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}>
+            <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
+              Check-In Photo
+            </Text>
+            <Text style={[styles.logSub, { marginBottom: 10 }]}>
+              A photo is required with check-in and can be reviewed by HR with your attendance record.
+            </Text>
+            {attendancePhoto ? (
+              <Image
+                source={{ uri: attendancePhoto.uri }}
+                style={styles.attendancePhoto}
+                resizeMode="cover"
+              />
+            ) : null}
+            <AppButton
+              title={attendancePhoto ? 'Retake Check-In Photo' : 'Take Check-In Photo'}
+              variant="secondary"
+              size="md"
+              icon="camera"
+              fullWidth
+              onPress={() => captureAttendancePhoto(setAttendancePhoto)}
+            />
+          </View>
+        ) : null}
+
         {/* Primary Punch Action Button */}
         <AppButton
           title={
@@ -852,6 +892,7 @@ export const AttendanceActionScreen = ({ navigation }) => {
             isCompleted ||
             !locationReady ||
             !gpsState.isInside
+            (!isCheckedIn && !attendancePhoto?.base64)
           }
           fullWidth
           style={{ marginBottom: 10 }}
@@ -1108,6 +1149,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 14,
     marginBottom: 14,
+  },
+  cardTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 10,
+  },
+  attendancePhoto: {
+    width: '100%',
+    height: 190,
+    borderRadius: 10,
+    marginBottom: 10,
+    backgroundColor: '#E2E8F0',
+  },
+  simButtonsRow: {
+    flexDirection: 'row',
+    gap: 10,
   },
   geofenceCard: {
     borderRadius: 12,

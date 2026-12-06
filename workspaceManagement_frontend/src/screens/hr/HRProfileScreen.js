@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -22,8 +22,6 @@ export const HRProfileScreen = ({ navigation }) => {
   const { currentUser, updateCurrentUser, logout } = useAuth();
   const { getRolePalette, isDark, toggleTheme } = useTheme();
   const palette = getRolePalette('HR');
-
-  const [notifyOnTickets, setNotifyOnTickets] = useState(true);
 
   // Opens the device gallery to pick a new profile picture (DP).
   const handleChangeDp = () => {
@@ -80,12 +78,6 @@ export const HRProfileScreen = ({ navigation }) => {
           Operational Scope & Privileges
         </Text>
         <View style={styles.scopeGrid}>
-          <View style={[styles.scopeCard, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}>
-            <Icon name="shield-checkmark" size={18} color="#0F766E" />
-            <Text style={[styles.scopeTitle, { color: palette.textPrimary }]}>Attendance Override</Text>
-            <Text style={[styles.scopeSub, { color: palette.textSecondary }]}>Audit punch logs</Text>
-          </View>
-
           <View style={[styles.scopeCard, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}>
             <Icon name="cash" size={18} color="#0F766E" />
             <Text style={[styles.scopeTitle, { color: palette.textPrimary }]}>Custom Deduction</Text>
@@ -160,19 +152,6 @@ export const HRProfileScreen = ({ navigation }) => {
           </Text>
 
           <View style={styles.prefRow}>
-            <View>
-              <Text style={[styles.prefTitle, { color: palette.textPrimary }]}>Ticket Activity Alerts</Text>
-              <Text style={[styles.prefSub, { color: palette.textSecondary }]}>Push notifications for new support requests</Text>
-            </View>
-            <Switch
-              value={notifyOnTickets}
-              onValueChange={setNotifyOnTickets}
-              trackColor={{ false: '#CBD5E1', true: '#99F6E4' }}
-              thumbColor={notifyOnTickets ? '#0F766E' : '#94A3B8'}
-            />
-          </View>
-
-          <View style={[styles.prefRow, { borderTopWidth: 1, borderTopColor: palette.divider, marginTop: 8 }]}>
             <View>
               <Text style={[styles.prefTitle, { color: palette.textPrimary }]}>Dark Mode</Text>
               <Text style={[styles.prefSub, { color: palette.textSecondary }]}>Toggle dark high-contrast mode</Text>

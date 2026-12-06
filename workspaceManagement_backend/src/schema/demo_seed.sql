@@ -46,13 +46,24 @@ INSERT INTO companies (
     currency = VALUES(currency);
 
 -- Company shift window used by the employee Check-In / Check-Out screen.
-INSERT INTO schedule (company_id, starting_time, ending_time) VALUES (
+INSERT INTO schedule (
+    company_id, starting_time, ending_time, checkin_window_start,
+    checkin_window_end, checkout_window_start, checkout_window_end
+) VALUES (
     'CO-001',
     '09:00:00',
-    '17:00:00'
+    '17:00:00',
+    '09:00:00',
+    '10:00:00',
+    '17:00:00',
+    '18:00:00'
 ) ON DUPLICATE KEY UPDATE
     starting_time = VALUES(starting_time),
-    ending_time = VALUES(ending_time);
+    ending_time = VALUES(ending_time),
+    checkin_window_start = VALUES(checkin_window_start),
+    checkin_window_end = VALUES(checkin_window_end),
+    checkout_window_start = VALUES(checkout_window_start),
+    checkout_window_end = VALUES(checkout_window_end);
 
 -- Insert admins first (other users reference them via manager_email).
 INSERT INTO users (

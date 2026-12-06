@@ -5,7 +5,8 @@ import {
   StyleSheet,
   FlatList,
 } from 'react-native';
-import { loadTickets } from '../../services/ticketService';
+import { fetchHrTickets } from '../../services/ticketApi';
+import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/useTheme';
 import HeaderBar from '../../components/common/HeaderBar';
 import CardButton from '../../components/common/CardButton';
@@ -15,20 +16,31 @@ import Icon from '../../components/common/Icon';
 export const HRTicketListScreen = ({ navigation }) => {
   const { getRolePalette } = useTheme();
   const palette = getRolePalette('HR');
+  const { currentUser } = useAuth();
 
-  // Tickets are stored in AsyncStorage — load on demand (mount + every focus)
-  // so the queue always reflects the latest stored state.
   const [tickets, setTickets] = useState([]);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
+  const [loadError, setLoadError] = useState('');
   useEffect(() => {
     const load = async () => {
-      setTickets(await loadTickets());
-      setIsDataLoaded(true);
+      if (!currentUser?.email) {
+        setLoadError('The HR account is missing its email address.');
+        setIsDataLoaded(true);
+        return;
+      }
+      try {
+        setLoadError('');
+        setTickets(await fetchHrTickets(currentUser.email));
+      } catch (error) {
+        setLoadError(error.message || 'Could not load the HR ticket queue.');
+      } finally {
+        setIsDataLoaded(true);
+      }
     };
     load();
     const unsubscribe = navigation.addListener('focus', load);
     return () => unsubscribe();
-  }, [navigation]);
+  }, [navigation, currentUser?.email]);
 
   const [selectedStatus, setSelectedStatus] = useState('ALL');
 
@@ -38,6 +50,7 @@ export const HRTicketListScreen = ({ navigation }) => {
     { id: 'OPEN', label: 'Open', count: countByStatus('OPEN') },
     { id: 'IN_PROGRESS', label: 'Progress', count: countByStatus('IN_PROGRESS') },
     { id: 'RESOLVED', label: 'Resolved', count: countByStatus('RESOLVED') },
+    { id: 'REJECTED', label: 'Rejected', count: countByStatus('REJECTED') },
   ];
 
   const filteredTickets = tickets.filter(
@@ -60,6 +73,8 @@ export const HRTicketListScreen = ({ navigation }) => {
                   ? styles.statusOpen
                   : item.status === 'IN_PROGRESS'
                   ? styles.statusProgress
+                  : item.status === 'REJECTED'
+                  ? styles.statusRejected
                   : styles.statusResolved,
               ]}
             >
@@ -70,6 +85,8 @@ export const HRTicketListScreen = ({ navigation }) => {
                     ? styles.textOpen
                     : item.status === 'IN_PROGRESS'
                     ? styles.textProgress
+                    : item.status === 'REJECTED'
+                    ? styles.textRejected
                     : styles.textResolved,
                 ]}
               >
@@ -124,6 +141,7 @@ export const HRTicketListScreen = ({ navigation }) => {
           );
         })}
       </View>
+      {loadError ? <Text style={styles.loadError}>{loadError}</Text> : null}
 
       <FlatList
         data={filteredTickets}
@@ -196,6 +214,7 @@ const styles = StyleSheet.create({
   statusOpen: { backgroundColor: '#FEF3C7' },
   statusProgress: { backgroundColor: '#DBEAFE' },
   statusResolved: { backgroundColor: '#DCFCE7' },
+  statusRejected: { backgroundColor: '#FEE2E2' },
   statusTagText: {
     fontSize: 10,
     fontWeight: '800',
@@ -203,6 +222,13 @@ const styles = StyleSheet.create({
   textOpen: { color: '#B45309' },
   textProgress: { color: '#1D4ED8' },
   textResolved: { color: '#16A34A' },
+  textRejected: { color: '#B91C1C' },
+  loadError: {
+    color: '#B91C1C',
+    fontSize: 12,
+    marginHorizontal: 16,
+    marginBottom: 8,
+  },
   dateText: {
     fontSize: 11,
   },

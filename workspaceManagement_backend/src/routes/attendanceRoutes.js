@@ -21,6 +21,8 @@ const storage = multer.diskStorage({
 const upload = multer({ storage });
 
 const router = express.Router();
+router.get('/company', asyncHandler(attendanceController.listCompanyAttendance));
+router.get('/photos/:attendanceId', asyncHandler(attendanceController.getAttendancePhoto));
 router.get('/status', asyncHandler(attendanceController.getStatus));
 router.post('/check-in', asyncHandler(attendanceController.checkIn));
 router.post('/check-out', asyncHandler(attendanceController.checkOut));

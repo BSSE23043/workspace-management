@@ -17,27 +17,14 @@ import CardButton from '../../components/common/CardButton';
 import { getAvatarSource } from '../../assets/images';
 import { pickProfilePictureFromGallery } from '../../utils/imagePicker';
 import { fetchAttendanceStatus } from '../../services/attendanceApi';
-import { loadManagerPreferences, saveManagerPreference } from './helpers';
 
 export const ManagerProfileScreen = ({ navigation }) => {
   const { currentUser, updateCurrentUser, logout } = useAuth();
   const { getRolePalette, isDark, toggleTheme } = useTheme();
   const palette = getRolePalette('MANAGER');
 
-  // Device-only UI preference: persisted in AsyncStorage, never sent to MySQL.
-  const [soundOnTasks, setSoundOnTasks] = useState(true);
   const [workHoursTimezone, setWorkHoursTimezone] = useState('Loading...');
   const [scheduleError, setScheduleError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    loadManagerPreferences().then((prefs) => {
-      if (active) setSoundOnTasks(prefs.soundOnTasks !== false);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   useEffect(() => {
     let active = true;
@@ -61,11 +48,6 @@ export const ManagerProfileScreen = ({ navigation }) => {
       active = false;
     };
   }, [currentUser?.email]);
-
-  const handleSoundOnTasksChange = (value) => {
-    setSoundOnTasks(value);
-    saveManagerPreference({ soundOnTasks: value });
-  };
 
   // Opens the device gallery to pick a new profile picture (DP).
   const handleChangeDp = () => {
@@ -169,19 +151,6 @@ export const ManagerProfileScreen = ({ navigation }) => {
           </Text>
 
           <View style={styles.prefRow}>
-            <View>
-              <Text style={[styles.prefTitle, { color: palette.textPrimary }]}>Sound on Task Submissions</Text>
-              <Text style={[styles.prefSub, { color: palette.textSecondary }]}>Auditory chime on milestone completion</Text>
-            </View>
-            <Switch
-              value={soundOnTasks}
-              onValueChange={handleSoundOnTasksChange}
-              trackColor={{ false: '#CBD5E1', true: '#BFDBFE' }}
-              thumbColor={soundOnTasks ? '#1D4ED8' : '#94A3B8'}
-            />
-          </View>
-
-          <View style={[styles.prefRow, { borderTopWidth: 1, borderTopColor: palette.divider, marginTop: 8 }]}>
             <View>
               <Text style={[styles.prefTitle, { color: palette.textPrimary }]}>Dark Mode</Text>
               <Text style={[styles.prefSub, { color: palette.textSecondary }]}>Toggle dark high-contrast mode</Text>

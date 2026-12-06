@@ -14,7 +14,6 @@ export const STORAGE_KEYS = {
   DEMO_USERS_CLEANED: '@wms_demo_users_cleaned',
   AUTH_CURRENT_USER: '@wms_auth_current_user',
   THEME_PREFERENCE: '@wms_theme_preference',
-  MANAGER_PREFERENCES: '@wms_manager_preferences',
   COMPANY: '@wms_company',
   USERS: '@wms_users',
   ATTENDANCE: '@wms_attendance',

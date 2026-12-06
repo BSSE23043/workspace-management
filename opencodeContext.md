@@ -316,8 +316,8 @@ The theme flag was moved out of the old `ThemeContext` into the `theme` slice (s
 - **Employee leave API (new 2026-11-15)** — `services/apiClient.js` (fetch wrapper +
   `API_BASE_URL`) and `services/leaveApi.js` (`fetchMyLeaves`, `submitLeaveRequest` plus manager
   `fetchTeamLeaves` / `approveTeamLeave` / `rejectTeamLeave` on `/api/manager/leaves`).
-  `MyLeaveRequestsScreen` and the manager `TeamLeaveRequestsScreen` use these; the old
-  `leaveService.js` (AsyncStorage `@wms_leaves`) is now legacy HR-only.
+  `MyLeaveRequestsScreen`, the manager `TeamLeaveRequestsScreen`, and HR leave review use these;
+  the old AsyncStorage `leaveService.js` has been removed.
 - **Employee HR ticket API (new 2026-11-15)** — `services/ticketApi.js` (`fetchMyTickets`,
   `createHrTicket`, `sendTicketMessage`) on top of `apiClient.js`. `MyHRTicketsScreen` and
   `MyHRTicketDetailScreen` use these (mount + focus reload, loading/error states, submit/send
@@ -337,6 +337,16 @@ The theme flag was moved out of the old `ThemeContext` into the `theme` slice (s
   "Set Manual Location" button that opens lat/lng input fields and dispatches `SET_LOCATION`
   directly to the GPS reducer, bypassing `getCurrentPosition()`/emulator GPS. Pre-filled with
   Lahore office coordinates (31.5204, 74.3587) inside the 200m geofence radius.
+  spinners); the HR ticket queue and detail screens also use this API. The old AsyncStorage
+  `ticketService.js` has been removed.
+- **Employee attendance API (new 2026-11-15)** — `services/attendanceApi.js` gains
+  `fetchAttendanceStatus` (`GET /attendance/status`), `checkInToShift` and `checkOutOfShift`
+  (`POST /attendance/check-in|check-out`) alongside the existing `fetchMyAttendance`. The company
+  geofence (lat/lng/radius), shift window and today's punch state all come from MySQL and the
+  Haversine check is mirrored server-side. `AttendanceActionScreen` and `EmployeeDashboardScreen`
+  use these; manager team attendance comes from `GET /api/manager/attendance`.
+  HR company attendance and payroll estimates use the company attendance API; the old
+  AsyncStorage `attendanceService.js` has been removed.
 - ~~`networkService.js`~~ **deleted** (only existed for the announcements feature's `fetch` demo).
 - **Client requirement API (2026-11-16)** — `services/requirementApi.js` on top of `apiClient.js`:
   `fetchClientRequirements(clientEmail)` (`GET /api/requirements?clientEmail=...`) and
