@@ -66,6 +66,7 @@ repo/                                  (git root; branches: main, Samer, Umar[cu
 | Storage | `@react-native-async-storage/async-storage` 3.x | Keys namespaced `@wms_*` (offline domains; users/company/auth are MySQL-backed) |
 | HTTP | `fetch` (new 2026-11-15) | `services/api.js` (auth / super-admin / admin) plus `apiClient.js` wrappers (`leaveApi.js` / `ticketApi.js` / `attendanceApi.js` / task / salary) |
 | Icons | Custom unicode `Icon` component | `@expo/vector-icons` is installed but **never used** |
+| Firebase | `@react-native-firebase/app` ^27.2.0 + `@react-native-firebase/firestore` ^27.2.0 | Added in package.json (2026-11-16); not yet wired into any screen |
 | Testing | Jest (`@react-native/jest-preset`) | **No tests exist in src/** |
 | Scripts | `npm run android`, `npm start`, `npm test` | No `ios` script |
 
@@ -122,7 +123,8 @@ API base for the Android emulator: `http://10.0.2.2:5000/api`.
 ```
 src/
 ├── assets/images/          index.js asset map + 11 images (currently 1x1 px placeholder stubs)
-├── components/common/      AppInput, DatePickerModal, HeaderBar, Icon
+├── components/common/      AppInput, DatePickerModal, HeaderBar, Icon +
+                          AppButton, IconButton, ChipButton, CardButton, TextButton (reusable buttons, 2026-11-13)
 ├── context/                AuthContext.js (ThemeContext removed — theme is in Redux now)
 ├── data/seedData.js        seed "database": company, salary config, HR tickets only;
 │                           attendance / leaves / tasks / requirements seeds are
@@ -131,11 +133,15 @@ src/
 │                           + SEED_NOTIFICATIONS **removed**
 ├── hooks/                  useTheme.js (Redux-backed theme + role palette)
 ├── navigation/             AppNavigator + 5 role navigators + SuperAdminNavigator (see §4)
-├── screens/                34 screens (see §6)
+├── screens/                35 screens (see §6)
 ├── services/               storageService.js (AsyncStorage + seed/reset),
-│                           taskApi.js (MySQL tasks) + requirementService.js (load/save + mutations)
+│                           taskApi.js (MySQL tasks) + requirementService.js (AsyncStorage requirements) +
+│                           requirementApi.js (MySQL: fetchClientRequirements, submitClarificationReply) +
+│                           salaryApi.js (MySQL: fetchSalaryConfigApi) +
+│                           leaveApi.js / ticketApi.js / attendanceApi.js (MySQL employee APIs)
 ├── store/                  index.js + slices/ (1 slice: theme — see §7)
-└── utils/                  geofence.js, imagePicker.js, permissions.js, salaryCalculator.js, superAdminConfig.js, timeAgo.js, validation.js
+└── utils/                  geofence.js, imagePicker.js, permissions.js, salaryCalculator.js,
+                          superAdminConfig.js, timeAgo.js, validation.js, attendanceStats.js
 ```
 
 ### Super Admin account (`src/utils/superAdminConfig.js`)
@@ -224,9 +230,11 @@ shows the requirement's client-reply count so a reply is spotted even when anoth
 
 **employee/** — `EmployeeDashboardScreen` (attendance + salary cards fed by the backend
 `fetchMyAttendance`, month absence/pay math unchanged), `AttendanceActionScreen` (**useReducer** GPS
-simulator over the DB company geofence; shift window + today's punches from the backend, blocks
-outside-radius and late check-in / early check-out), `MySalaryEstimateScreen` (transparent payslip,
-month cycles), `WorkAndRequestsHubScreen`
+telemetry over the DB company geofence + **WebView/Leaflet map** showing office geofence circle,
+user location dot, radius legend, and center-office/center-user controls; shift window + today's
+punches from the backend; blocks outside-radius and late check-in / early check-out), `force GPS
+refresh` button, recent punch logs with distance/geofence-verified status), `MySalaryEstimateScreen`
+(transparent payslip, month cycles), `WorkAndRequestsHubScreen`
   (segment switcher embedding the 3 screens below via `isEmbedded`), `MyLeaveRequestsScreen` (single
   leave type, date range, overlap validation; loads/submits via the backend API), `MyHRTicketsScreen`
   (subject/body/event-date form + ticket history; submits and lists via the backend API),
@@ -307,6 +315,20 @@ The theme flag was moved out of the old `ThemeContext` into the `theme` slice (s
   use these; `services/attendanceService.js` (AsyncStorage `@wms_attendance`) now serves only the
   HR screens (`CompanyAttendanceScreen`, `SalaryEstimatesScreen`) and `TeamAttendanceScreen`.
 - ~~`networkService.js`~~ **deleted** (only existed for the announcements feature's `fetch` demo).
+- **Client requirement API (2026-11-16)** — `services/requirementApi.js` on top of `apiClient.js`:
+  `fetchClientRequirements(clientEmail)` (`GET /api/requirements?clientEmail=...`) and
+  `submitClarificationReply({ reqId, authorEmail, message })` (`POST /api/requirements/:id/replies`).
+  Used by client screens for requirement browsing and clarification replies.
+- **Salary config API (2026-11-16)** — `services/salaryApi.js`:
+  `fetchSalaryConfigApi(userEmail)` (`GET /api/salary?userEmail=...`). Used by employee salary
+  screens to fetch company-wide + per-employee payroll overrides from MySQL.
+- **User sync API** — backend `POST /api/users/sync` (`src/routes/userRoutes.js`) mirrors
+  AsyncStorage user accounts into MySQL `users`/`companies` (FK-safe upsert, company provisioning,
+  manager-email resolution) so task foreign keys resolve before task creation.
+- **`utils/attendanceStats.js`** — absence derivation helpers: `PUNCH_DUTY_ROLES`,
+  `isWeekday`, `attendanceTrackingStart`, `elapsedWorkdaysInMonth`, `getUnexcusedAbsentDays`,
+  `isOnApprovedLeave`. Derives unexcused absences from elapsed workdays minus present/paid-leave
+  days (no stored ABSENT rows).
 
 ## 9. Seed Data Highlights (`src/data/seedData.js`)
 
@@ -344,6 +366,9 @@ The theme flag was moved out of the old `ThemeContext` into the `theme` slice (s
 - All image assets are 1x1-px placeholder stubs (blueprint lists required real images).
 - `@expo/vector-icons` installed but unused; some dashboard figures hardcoded rather than derived.
 - No TypeScript, no tests, no CI, no `.env`; Android only (no ios/).
+- `@react-native-firebase/app` and `@react-native-firebase/firestore` are listed in
+  `package.json` (added 2026-11-16) but are **not yet wired into any screen** — Firebase is
+  not currently used by the app.
 - app.json name (`workspaceManagement_frontend`) differs from package.json name (`com.workspaceManagement`)
   and android applicationId (`com.workspacemanagement`).
 
@@ -383,6 +408,14 @@ The theme flag was moved out of the old `ThemeContext` into the `theme` slice (s
   `/api/tasks`, `/api/users`, `/api/leaves`, `/api/tickets`, `/api/attendance`, `/api/salary`,
   `/api/requirements`; `config/db.js` exports `{ pool, testConnection }` and all modules destructure
   `{ pool }`.
+- **User Sync API** — `routes/userRoutes.js` → `POST /api/users/sync` body `{ users: [...] }`
+  mirrors AsyncStorage user accounts into MySQL `users`/`companies` (FK-safe upsert, company
+  provisioning, manager-email resolution) so task foreign keys resolve before task creation.
+- **Requirement API** — `routes/requirementRoutes.js` → `GET /api/requirements` lists a client's
+  requirements (`listByClient`, filtered by `clientEmail` query param); `POST
+  /api/requirements/:id/replies` appends a client clarification reply (`addReply`).
+- **Salary API** — `routes/salaryRoutes.js` → `GET /api/salary` returns company-wide +
+  per-employee salary config (`getSalaryConfig`, filtered by `userEmail` query param).
 - **Task API (Manager/Employee):**
   - `GET /api/tasks?companyId=...&assignedToEmail=...` -> `{ tasks: [...] }` (newest first; includes
     `priority`, `is_milestone_synced`, `created_at`, assignments and logs).
@@ -446,6 +479,18 @@ The theme flag was moved out of the old `ThemeContext` into the `theme` slice (s
 
 ## Changelog (append every change/pull/merge on `Umar`)
 
+- **2026-12-06** — **Employee attendance combined with real-life location (commit `876e13b`).**
+  - `AttendanceActionScreen.js`: attendance now uses the employee's real GPS location via
+    `@react-native-community/geolocation`, calculating Haversine distance against the company
+    geofence from `fetchAttendanceStatus`. Punch is blocked outside radius and for
+    late/early shift violations.
+- **2026-12-06** — **Map added on employee side for real-location attendance (commit `0ce78c6`).**
+  - `AttendanceActionScreen.js`: added WebView + Leaflet map showing office geofence circle,
+    user location dot (green inside / red outside), radius legend, center-office and center-user
+    controls, GPS telemetry overlay, and force-refresh button.
+  - `package.json`: added `@react-native-firebase/app` ^27.2.0 and `@react-native-firebase/firestore`
+    ^27.2.0 (Firebase not yet wired into any screen).
+  - `android/app/src/main/AndroidManifest.xml`: added 2 lines (map/location-related).
 - **2026-11-18** - **Resolved the `Manager` merge `1e01742` (10 keep-both files) and moved tasks to the single MySQL database.**
   - Restored Manager's canonical task router/client/`MyTasksScreen`, removed the duplicated bootstrap and
     JSON fragments in `server.js` / `db.js` / `package.json` / `package-lock.json` / `.env.example`.
