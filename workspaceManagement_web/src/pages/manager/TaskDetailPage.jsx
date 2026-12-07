@@ -15,7 +15,7 @@ const TaskDetailPage = () => {
   const { taskId } = useParams();
   const { currentUser } = useAuth();
   const toast = useToast();
-  const { team } = useMyTeam();
+  const { team, error: teamError } = useMyTeam();
   const companyId = currentUser?.companyId;
 
   const [tasks, setTasks] = useState([]);
@@ -146,6 +146,7 @@ const TaskDetailPage = () => {
 
   return (
     <Page eyebrow="Task Detail & Audit" title={task.code} back="/manager/tasks" actions={<Button variant="outline" icon="settings" onClick={openEdit}>Edit Task</Button>}>
+      {Boolean(teamError) && <Alert tone="danger" title="Team roster unavailable">{teamError}</Alert>}
       <div className="grid-2 align-start">
         <div className="stack">
           <Card>

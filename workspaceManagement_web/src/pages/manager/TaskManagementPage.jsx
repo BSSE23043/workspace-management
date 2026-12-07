@@ -21,7 +21,7 @@ const PRIORITY_TONE = { CRITICAL: 'danger', HIGH: 'warning', MEDIUM: 'info', LOW
 const TaskManagementPage = () => {
   const { currentUser } = useAuth();
   const toast = useToast();
-  const { team, loading: teamLoading } = useMyTeam();
+  const { team, loading: teamLoading, error: teamError } = useMyTeam();
   const companyId = currentUser?.companyId;
 
   const [tasks, setTasks] = useState([]);
@@ -108,6 +108,7 @@ const TaskManagementPage = () => {
           <Chip key={t.id} variant="tab" label={t.label} count={count(t.id)} selected={activeTab === t.id} onClick={() => setActiveTab(t.id)} />
         ))}
       </ChipGroup>
+      {Boolean(teamError) && <Alert tone="danger" title="Team roster unavailable">{teamError}</Alert>}
 
       <button type="button" className="collapse-head" onClick={() => setIsCreateOpen((o) => !o)} aria-expanded={isCreateOpen}>
         <span className="module-icon">

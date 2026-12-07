@@ -19,7 +19,6 @@ import HRTicketDetailPage from '../pages/hr/HRTicketDetailPage';
 import HRProfilePage from '../pages/hr/HRProfilePage';
 import ManagerDashboardPage from '../pages/manager/ManagerDashboardPage';
 import TeamAttendancePage from '../pages/manager/TeamAttendancePage';
-import TeamLeaveRequestsPage from '../pages/manager/TeamLeaveRequestsPage';
 import ManagerProfilePage from '../pages/manager/ManagerProfilePage';
 import TaskManagementPage from '../pages/manager/TaskManagementPage';
 import TaskDetailPage from '../pages/manager/TaskDetailPage';
@@ -73,7 +72,6 @@ const AppRoutes = () => (
     <Route path="/manager" element={<RequireRole role="MANAGER" />}>
       <Route index element={<ManagerDashboardPage />} />
       <Route path="team" element={<TeamAttendancePage />} />
-      <Route path="leaves" element={<TeamLeaveRequestsPage />} />
       <Route path="tasks" element={<TaskManagementPage />} />
       <Route path="tasks/:taskId" element={<TaskDetailPage />} />
       <Route path="requirements" element={<RequirementCoordinationPage />} />

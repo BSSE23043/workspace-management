@@ -1,68 +1,90 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import useMyTeam from '../../hooks/useMyTeam';
 import { loadTasks } from '../../services/taskApi';
-import { loadAttendance } from '../../services/local/attendanceStore';
-import { loadRequirements } from '../../services/local/requirementStore';
+import { fetchManagerRequirements, fetchTeamAttendance } from '../../services/managerApi';
 import { todayStr } from '../../utils/dates';
 import { Page } from '../../components/layout/AppShell';
-import { Alert, Button, Card, Icon, Loader, SectionTitle, StatCard, StatGrid, StatusBadge } from '../../components/ui';
+import { Alert, Button, Card, Icon, IconButton, Loader, SectionTitle, StatCard, StatGrid, StatusBadge } from '../../components/ui';
 
 // Web port of ManagerDashboardScreen: dual-deadline conflict alert, team KPIs,
 // management shortcuts and recent team tasks (tasks from MySQL).
 const CONTROLS = [
   { to: '/manager/team', icon: 'people', title: 'Assigned Team Attendance', sub: 'Filter direct reports & daily presence audit' },
-  { to: '/manager/leaves', icon: 'calendar', title: 'Leave Review & Approvals', sub: 'Approve or reject team leave with a review comment' },
   { to: '/manager/tasks', icon: 'time', title: 'Team Task Board & Dual Deadlines', sub: 'Create tasks, resolve slack & audit progress' },
   { to: '/manager/requirements', icon: 'flag', title: 'Client Requirement Sync', sub: 'Create requirements, manage milestones & broadcasts' },
 ];
 
 const ManagerDashboardPage = () => {
   const { currentUser } = useAuth();
-  const { team, teamIds, loading: teamLoading } = useMyTeam();
+  const { team, teamIds, loading: teamLoading, error: teamError } = useMyTeam();
   const [tasks, setTasks] = useState([]);
-  const [taskError, setTaskError] = useState('');
-  const [tasksLoading, setTasksLoading] = useState(true);
-  const [requirements] = useState(loadRequirements);
-  const [logs] = useState(loadAttendance);
+  const [requirements, setRequirements] = useState([]);
+  const [logs, setLogs] = useState([]);
+  const [loadError, setLoadError] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  const reload = useCallback(async () => {
+    const companyId = currentUser?.companyId;
+    const managerEmail = currentUser?.email;
+    if (!companyId || !managerEmail) {
+      setLoading(false);
+      setLoadError('A manager account and company are required to load the dashboard.');
+      return;
+    }
+
+    setLoading(true);
+    const [taskResult, requirementResult, attendanceResult] = await Promise.allSettled([
+      loadTasks({ companyId }),
+      fetchManagerRequirements(managerEmail),
+      fetchTeamAttendance(managerEmail, todayStr()),
+    ]);
+
+    const failures = [];
+    if (taskResult.status === 'fulfilled') setTasks(taskResult.value);
+    else {
+      setTasks([]);
+      failures.push('tasks');
+    }
+    if (requirementResult.status === 'fulfilled') setRequirements(requirementResult.value);
+    else {
+      setRequirements([]);
+      failures.push('requirements');
+    }
+    if (attendanceResult.status === 'fulfilled') setLogs(attendanceResult.value);
+    else {
+      setLogs([]);
+      failures.push('attendance');
+    }
+    setLoadError(failures.length ? `Could not load ${failures.join(', ')} from the database.` : '');
+    setLoading(false);
+  }, [currentUser?.companyId, currentUser?.email]);
 
   useEffect(() => {
-    loadTasks({ companyId: currentUser?.companyId })
-      .then((list) => {
-        setTasks(list);
-        setTaskError('');
-      })
-      .catch((err) => setTaskError(err.message || 'Could not load tasks from the database.'))
-      .finally(() => setTasksLoading(false));
-  }, [currentUser?.companyId]);
+    reload();
+  }, [reload]);
 
   const teamTasks = useMemo(
     () => tasks.filter((t) => (t.assignedToIds || []).some((id) => teamIds.includes(id))),
     [tasks, teamIds]
   );
   const conflicting = useMemo(() => teamTasks.filter((t) => t.hasConflict || t.bufferDays < 0), [teamTasks]);
-  const today = todayStr();
   const presentCount = useMemo(
-    () =>
-      new Set(
-        logs
-          .filter((l) => l.date === today && teamIds.includes(l.userId) && (l.status === 'PRESENT' || l.status === 'CORRECTED_PRESENT'))
-          .map((l) => l.userId)
-      ).size,
-    [logs, teamIds, today]
+    () => new Set(logs.map((log) => String(log.userId || log.id).toLowerCase())).size,
+    [logs]
   );
 
-  if (teamLoading || tasksLoading) {
+  if (teamLoading || loading) {
     return (
-      <Page eyebrow="Engineering Management" title="Manager Operational Dashboard">
+      <Page eyebrow="Engineering Management" title="Manager Operational Dashboard" actions={<IconButton icon="refresh" label="Reload dashboard" onClick={reload} />}>
         <Loader label="Loading team overview…" />
       </Page>
     );
   }
 
   return (
-    <Page eyebrow="Engineering Management" title="Manager Operational Dashboard" subtitle={currentUser?.companyName || undefined}>
+    <Page eyebrow="Engineering Management" title="Manager Operational Dashboard" subtitle={currentUser?.companyName || undefined} actions={<IconButton icon="refresh" label="Reload dashboard" onClick={reload} />}>
       {conflicting.length > 0 && (
         <div className="conflict-card">
           <div className="conflict-head">
@@ -86,7 +108,8 @@ const ManagerDashboardPage = () => {
         <StatCard label="Active Tasks" value={teamTasks.length} hint={`${conflicting.length} conflict${conflicting.length === 1 ? '' : 's'}`} icon="briefcase" />
         <StatCard label="Requirements" value={requirements.length} icon="flag" tone="info" />
       </StatGrid>
-      {Boolean(taskError) && <Alert tone="danger" title="Task database unavailable">{taskError}</Alert>}
+      {Boolean(teamError) && <Alert tone="danger" title="Team roster unavailable">{teamError}</Alert>}
+      {Boolean(loadError) && <Alert tone="danger" title="Manager data unavailable">{loadError}</Alert>}
 
       <SectionTitle>Management Controls</SectionTitle>
       <div className="grid-2">
