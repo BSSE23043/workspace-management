@@ -1,58 +1,108 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import useCompanyUsers from '../../hooks/useCompanyUsers';
-import { loadAttendance } from '../../services/local/attendanceStore';
-import { approveLeave, loadLeaves, rejectLeave } from '../../services/local/leaveStore';
-import { loadSalaryConfig } from '../../services/local/salaryStore';
-import { loadTickets } from '../../services/local/ticketStore';
+import { fetchCompanyAttendance } from '../../services/attendanceApi';
+import { fetchHrLeaves, reviewLeaveRequest } from '../../services/leaveApi';
+import { fetchSalaryConfig } from '../../services/salaryApi';
+import { fetchHrTickets } from '../../services/ticketApi';
 import { PUNCH_DUTY_ROLES, isOnApprovedLeave, isWeekday } from '../../utils/attendanceStats';
 import { formatDate, todayStr } from '../../utils/dates';
 import { Page } from '../../components/layout/AppShell';
-import { Badge, Button, Card, EmptyState, SectionTitle, StatCard, StatGrid, StatusBadge, useToast } from '../../components/ui';
+import { Alert, Badge, Button, Card, EmptyState, IconButton, Loader, SectionTitle, StatCard, StatGrid, StatusBadge, useToast } from '../../components/ui';
 
-// Web port of HRDashboardScreen: today's attendance KPIs, employee leave
-// requests (approve / reject), ticket queue summary, deductions policy and
-// recent ticket activity. Tickets, leaves, punches and policy are browser-local
-// like the mobile app's AsyncStorage; the roster comes from MySQL.
+// Web port of HRDashboardScreen: HR dashboard data and review actions are
+// synchronized with the backend.
 const pad = (n) => String(n).padStart(2, '0');
+const userKey = (value) => String(value || '').trim().toLowerCase();
 
 const HRDashboardPage = () => {
   const { currentUser } = useAuth();
   const toast = useToast();
-  const { users } = useCompanyUsers();
-  const [tickets] = useState(loadTickets);
-  const [leaves, setLeaves] = useState(loadLeaves);
-  const [logs] = useState(loadAttendance);
-  const [salaryConfig] = useState(() => loadSalaryConfig().companyWide);
+  const { users, loading: usersLoading, error: usersError } = useCompanyUsers();
   const today = todayStr();
+  const [tickets, setTickets] = useState([]);
+  const [leaves, setLeaves] = useState([]);
+  const [logs, setLogs] = useState([]);
+  const [trackingStart, setTrackingStart] = useState(today);
+  const [salaryConfig, setSalaryConfig] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [busyLeaveId, setBusyLeaveId] = useState(null);
   const me = currentUser?.id || currentUser?.email;
 
+  const reload = useCallback(async () => {
+    if (!currentUser?.email) {
+      setLoading(false);
+      setLoadError('The HR account is missing its email address.');
+      return;
+    }
+
+    setLoading(true);
+    const results = await Promise.allSettled([
+      fetchHrTickets(currentUser.email),
+      fetchHrLeaves(currentUser.email),
+      fetchCompanyAttendance(currentUser.email, today),
+      fetchSalaryConfig(currentUser.email),
+    ]);
+
+    const failures = [];
+    if (results[0].status === 'fulfilled') setTickets(results[0].value);
+    else {
+      setTickets([]);
+      failures.push('tickets');
+    }
+    if (results[1].status === 'fulfilled') setLeaves(results[1].value);
+    else {
+      setLeaves([]);
+      failures.push('leave requests');
+    }
+    if (results[2].status === 'fulfilled') {
+      setLogs(results[2].value.records);
+      setTrackingStart(results[2].value.trackingStart || today);
+    } else {
+      setLogs([]);
+      failures.push('attendance');
+    }
+    if (results[3].status === 'fulfilled') setSalaryConfig(results[3].value?.companyWide || {});
+    else {
+      setSalaryConfig({});
+      failures.push('salary policy');
+    }
+    setLoadError(failures.length ? `Could not load ${failures.join(', ')} from the database.` : '');
+    setLoading(false);
+  }, [currentUser?.email, today]);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
   const kpis = useMemo(() => {
-    const todaysLogs = logs.filter((l) => l.date === today && l.userId !== me);
+    const todaysLogs = logs.filter(
+      (l) => l.date === today && String(l.userId).toLowerCase() !== String(me).toLowerCase()
+    );
     const present = new Set(
-      todaysLogs.filter((l) => l.status === 'PRESENT' || l.status === 'CORRECTED_PRESENT').map((l) => l.userId)
+      todaysLogs
+        .filter((l) => l.status === 'PRESENT' || l.status === 'CORRECTED_PRESENT')
+        .map((l) => String(l.userId).toLowerCase())
     );
     const approvedLeave = leaves.filter(
-      (l) => l.userId !== me && l.status === 'APPROVED' && l.startDate <= today && l.endDate >= today
+      (l) => userKey(l.userId) !== userKey(me) && l.status === 'APPROVED' && l.startDate <= today && l.endDate >= today
     ).length;
-    const absents = isWeekday(today)
+    const absents = today >= trackingStart && isWeekday(today)
       ? users.filter(
           (u) =>
             u.isActive !== false &&
             PUNCH_DUTY_ROLES.includes(u.role) &&
-            u.id !== me &&
-            !present.has(u.id) &&
-            !isOnApprovedLeave(leaves, u.id, today)
+            String(u.email || u.id).toLowerCase() !== String(me).toLowerCase() &&
+            !present.has(String(u.email || u.id).toLowerCase()) &&
+            !isOnApprovedLeave(leaves, u.email || u.id, today)
         ).length
       : 0;
-    const corrections = todaysLogs.filter(
-      (l) => l.status === 'CORRECTED_PRESENT' || l.statusCategory === 'HR CORRECTED RECORDS'
-    ).length;
-    return { checkedIn: present.size, absents, approvedLeave, corrections };
-  }, [logs, leaves, users, today, me]);
+    return { checkedIn: present.size, absents, approvedLeave };
+  }, [logs, leaves, users, today, me, trackingStart]);
 
-  const employeeLeaves = leaves.filter((l) => l.userId !== me);
+  const employeeLeaves = leaves.filter((l) => String(l.userId).toLowerCase() !== String(me).toLowerCase());
   const sortedLeaves = [
     ...employeeLeaves.filter((l) => l.status === 'PENDING'),
     ...employeeLeaves.filter((l) => l.status !== 'PENDING'),
@@ -60,24 +110,48 @@ const HRDashboardPage = () => {
   const pendingCount = employeeLeaves.filter((l) => l.status === 'PENDING').length;
   const openTickets = tickets.filter((t) => t.status === 'OPEN').length;
 
-  const decide = (leave, approve) => {
-    if (approve) {
-      setLeaves(approveLeave({ leaveId: leave.id, comment: 'Approved by HR' }));
-      toast.success('Leave Approved', `${leave.userName}'s leave request approved.`);
-    } else {
-      setLeaves(rejectLeave({ leaveId: leave.id, comment: 'Rejected by HR' }));
-      toast.info('Leave Rejected', `${leave.userName}'s leave request rejected.`);
+  const decide = async (leave, approve) => {
+    setBusyLeaveId(leave.id);
+    try {
+      const updated = await reviewLeaveRequest({
+        leaveId: leave.id,
+        hrEmail: currentUser?.email,
+        status: approve ? 'APPROVED' : 'REJECTED',
+        comment: approve ? 'Approved by HR' : 'Rejected by HR',
+      });
+      if (!updated) throw new Error('The server did not return the updated leave request.');
+      setLeaves((previous) => previous.map((item) => (item.id === leave.id ? updated : item)));
+      if (approve) toast.success('Leave Approved', `${leave.userName}'s leave request approved.`);
+      else toast.info('Leave Rejected', `${leave.userName}'s leave request rejected.`);
+    } catch (err) {
+      toast.error('Leave Update Failed', err.message || 'Could not update this request.');
+    } finally {
+      setBusyLeaveId(null);
     }
   };
 
+  if (loading || usersLoading) {
+    return (
+      <Page eyebrow="Human Resources" title="HR Dashboard" actions={<IconButton icon="refresh" label="Reload dashboard" onClick={reload} />}>
+        <Loader label="Loading HR dashboard…" />
+      </Page>
+    );
+  }
+
   return (
-    <Page eyebrow="Human Resources" title="HR Dashboard" subtitle={currentUser?.companyName || undefined}>
+    <Page
+      eyebrow="Human Resources"
+      title="HR Dashboard"
+      subtitle={currentUser?.companyName || undefined}
+      actions={<IconButton icon="refresh" label="Reload dashboard" onClick={reload} />}
+    >
+      {Boolean(loadError) && <Alert tone="danger" title="HR data unavailable">{loadError}</Alert>}
+      {Boolean(usersError) && <Alert tone="danger" title="Company roster unavailable">{usersError}</Alert>}
       <SectionTitle>Today&apos;s Attendance Overview</SectionTitle>
       <StatGrid>
         <StatCard label="Checked-In" value={pad(kpis.checkedIn)} icon="checkmark" tone="success" />
         <StatCard label="Absents" value={pad(kpis.absents)} icon="close" tone="danger" />
         <StatCard label="Approved Leave" value={pad(kpis.approvedLeave)} icon="calendar" tone="info" />
-        <StatCard label="Corrections" value={pad(kpis.corrections)} icon="refresh" tone="warning" />
       </StatGrid>
 
       <div className="grid-2 align-start">
@@ -99,10 +173,10 @@ const HRDashboardPage = () => {
                   </div>
                   {leave.status === 'PENDING' ? (
                     <div className="row">
-                      <Button size="xs" variant="success" onClick={() => decide(leave, true)}>
+                      <Button size="xs" variant="success" loading={busyLeaveId === leave.id} disabled={Boolean(busyLeaveId)} onClick={() => decide(leave, true)}>
                         Approve
                       </Button>
-                      <Button size="xs" variant="danger" onClick={() => decide(leave, false)}>
+                      <Button size="xs" variant="danger" loading={busyLeaveId === leave.id} disabled={Boolean(busyLeaveId)} onClick={() => decide(leave, false)}>
                         Reject
                       </Button>
                     </div>
@@ -118,7 +192,7 @@ const HRDashboardPage = () => {
         <div className="stack">
           <Card title="HR Support Tickets" action={<Badge tone="primary">{openTickets} Open</Badge>}>
             <p className="text-secondary mb-12">
-              {openTickets} Active Inquiries • {kpis.corrections} Attendance Corrections Today
+              {openTickets} Active Inquiries • {pendingCount} Leave Requests Pending Review
             </p>
             <Link to="/hr/tickets">
               <Button variant="outline" fullWidth>
@@ -131,11 +205,11 @@ const HRDashboardPage = () => {
             <dl className="mb-12">
               <div className="kv">
                 <dt>Billable Work Days</dt>
-                <dd>{salaryConfig.workingDaysPerPeriod} Days / Mo</dd>
+                <dd>{salaryConfig.workingDaysPerPeriod || '—'} Days / Mo</dd>
               </div>
               <div className="kv">
                 <dt>Absent Deduction</dt>
-                <dd>{Number(salaryConfig.deductionPerAbsentDay).toLocaleString()} PKR / d</dd>
+                <dd>{Number(salaryConfig.deductionPerAbsentDay || 0).toLocaleString()} PKR / d</dd>
               </div>
             </dl>
             <Link to="/hr/payroll/config">

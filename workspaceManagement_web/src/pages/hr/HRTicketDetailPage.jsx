@@ -1,14 +1,12 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { addTicketMessage, loadTickets, markInProgress, reopenTicket, resolveTicket } from '../../services/local/ticketStore';
+import { fetchHrTickets, sendTicketMessage, updateHrTicketStatus } from '../../services/ticketApi';
 import { formatDate } from '../../utils/dates';
 import { timeAgo } from '../../utils/timeAgo';
 import { Page } from '../../components/layout/AppShell';
-import { Button, Card, ConfirmDialog, EmptyState, Icon, StatusBadge, useToast } from '../../components/ui';
+import { Alert, Button, Card, ConfirmDialog, EmptyState, Icon, IconButton, Loader, StatusBadge, useToast } from '../../components/ui';
 
-// Web port of HRTicketDetailScreen: ticket header, lifecycle controls
-// (in-progress / resolve / reopen) and the discussion timeline with replies.
 const STATE_TEXT = {
   OPEN: 'OPEN (Pending HR Action)',
   IN_PROGRESS: 'IN PROGRESS (Under Active Investigation)',
@@ -20,51 +18,115 @@ const HRTicketDetailPage = () => {
   const { ticketId } = useParams();
   const { currentUser } = useAuth();
   const toast = useToast();
-  const [tickets, setTickets] = useState(loadTickets);
+  const [tickets, setTickets] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [busy, setBusy] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [confirmClose, setConfirmClose] = useState(false);
 
-  const ticket = tickets.find((t) => t.id === ticketId);
+  const reload = useCallback(async () => {
+    if (!currentUser?.email) {
+      setLoading(false);
+      setLoadError('The HR account is missing its email address.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      setTickets(await fetchHrTickets(currentUser.email));
+      setLoadError('');
+    } catch (err) {
+      setLoadError(err.message || 'Could not load this ticket.');
+    } finally {
+      setLoading(false);
+    }
+  }, [currentUser?.email]);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  const ticket = tickets.find((item) => item.id === ticketId);
   const isClosed = ticket?.status === 'RESOLVED' || ticket?.status === 'REJECTED';
 
-  if (!ticket) {
+  const changeStatus = async (status, note, title, message) => {
+    if (!ticket || !currentUser?.email || busy) return false;
+    setBusy(true);
+    try {
+      const updated = await updateHrTicketStatus({ ticketId: ticket.id, hrEmail: currentUser.email, status, note });
+      if (!updated) throw new Error('The server did not return the updated ticket.');
+      setTickets((previous) => previous.map((item) => (item.id === updated.id ? updated : item)));
+      toast.success(title, message);
+      return true;
+    } catch (err) {
+      toast.error('Ticket Update Failed', err.message || 'Could not update ticket status.');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResolve = async () => {
+    const saved = await changeStatus(
+      'RESOLVED',
+      'Ticket reviewed, resolved and officially closed by HR Operations.',
+      'Ticket Closed',
+      `Ticket #${ticket.id} is now closed and marked RESOLVED.`
+    );
+    if (saved) setConfirmClose(false);
+  };
+
+  const handleInProgress = () =>
+    changeStatus(
+      'IN_PROGRESS',
+      'HR Operations has picked up this ticket. Active investigation with IT/Payroll underway.',
+      'Status Updated',
+      `Ticket #${ticket.id} moved to IN_PROGRESS.`
+    );
+
+  const handleReopen = () =>
+    changeStatus('OPEN', 'Ticket reopened by HR Operations for follow-up review.', 'Ticket Reopened', `Ticket #${ticket.id} has been reopened.`);
+
+  const handleReply = async (event) => {
+    event.preventDefault();
+    if (!replyText.trim() || !ticket || !currentUser?.email || busy) return;
+    setBusy(true);
+    try {
+      const updated = await sendTicketMessage({ ticketId: ticket.id, userEmail: currentUser.email, message: replyText.trim() });
+      if (!updated) throw new Error('The server did not return the updated ticket.');
+      setTickets((previous) => previous.map((item) => (item.id === updated.id ? updated : item)));
+      setReplyText('');
+    } catch (err) {
+      toast.error('Reply Failed', err.message || 'Could not send this reply.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (loading) {
     return (
       <Page eyebrow="Human Resources" title="HR Ticket" back="/hr/tickets">
-        <EmptyState icon="ticket" title="Ticket not found" message="It may have been removed — go back to the ticket queue." />
+        <Loader label="Loading ticket…" />
       </Page>
     );
   }
 
-  const handleResolve = () => {
-    setTickets(resolveTicket({ ticketId: ticket.id, replyMessage: 'Ticket reviewed, resolved and officially closed by HR Operations.' }));
-    setConfirmClose(false);
-    toast.success('Ticket Closed', `Ticket #${ticket.id} is now closed and marked RESOLVED.`);
-  };
-
-  const handleInProgress = () => {
-    setTickets(
-      markInProgress({
-        ticketId: ticket.id,
-        note: 'HR Operations has picked up this ticket. Active investigation with IT/Payroll underway.',
-      })
+  if (!ticket) {
+    return (
+      <Page eyebrow="Human Resources" title="HR Ticket" back="/hr/tickets">
+        {loadError ? (
+          <Alert tone="danger" title="Could not load ticket">{loadError}</Alert>
+        ) : (
+          <EmptyState icon="ticket" title="Ticket not found" message="It may have been removed — go back to the ticket queue." />
+        )}
+      </Page>
     );
-    toast.info('Status Updated', `Ticket #${ticket.id} moved to IN_PROGRESS.`);
-  };
-
-  const handleReopen = () => {
-    setTickets(reopenTicket({ ticketId: ticket.id, note: 'Ticket reopened by HR Operations for follow-up review.' }));
-    toast.info('Ticket Reopened', `Ticket #${ticket.id} has been reopened.`);
-  };
-
-  const handleReply = (e) => {
-    e.preventDefault();
-    if (!replyText.trim()) return;
-    setTickets(addTicketMessage({ ticketId: ticket.id, sender: `${currentUser?.name || 'HR'} (HR)`, message: replyText.trim() }));
-    setReplyText('');
-  };
+  }
 
   return (
-    <Page eyebrow="HR Ticket" title={`Ticket #${ticket.id}`} back="/hr/tickets">
+    <Page eyebrow="HR Ticket" title={`Ticket #${ticket.id}`} back="/hr/tickets" actions={<IconButton icon="refresh" label="Reload ticket" onClick={reload} />}>
+      {loadError && <Alert tone="danger" title="Could not refresh ticket">{loadError}</Alert>}
       <div className="grid-2 align-start">
         <div className="stack">
           <Card>
@@ -86,16 +148,16 @@ const HRTicketDetailPage = () => {
           <Card title="HR Ticket Lifecycle & Resolution Controls" subtitle={`Current State: ${STATE_TEXT[ticket.status] || ticket.status}`}>
             {ticket.status === 'OPEN' && (
               <div className="row">
-                <Button variant="outline" icon="time" onClick={handleInProgress}>
+                <Button variant="outline" icon="time" loading={busy} onClick={handleInProgress}>
                   Move to In-Progress
                 </Button>
-                <Button variant="success" icon="checkmark" onClick={() => setConfirmClose(true)}>
+                <Button variant="success" icon="checkmark" disabled={busy} onClick={() => setConfirmClose(true)}>
                   Resolve &amp; Close Ticket
                 </Button>
               </div>
             )}
             {ticket.status === 'IN_PROGRESS' && (
-              <Button variant="success" icon="checkmark" fullWidth onClick={() => setConfirmClose(true)}>
+              <Button variant="success" icon="checkmark" fullWidth disabled={busy} onClick={() => setConfirmClose(true)}>
                 Resolve &amp; Close Ticket
               </Button>
             )}
@@ -104,7 +166,7 @@ const HRTicketDetailPage = () => {
                 <span>
                   <Icon name="checkmark-circle" size={16} /> Ticket is {ticket.status === 'REJECTED' ? 'Rejected' : 'Resolved'} &amp; Closed
                 </span>
-                <Button size="sm" variant="outline" icon="refresh" onClick={handleReopen}>
+                <Button size="sm" variant="outline" icon="refresh" loading={busy} onClick={handleReopen}>
                   Reopen Ticket
                 </Button>
               </div>
@@ -131,11 +193,11 @@ const HRTicketDetailPage = () => {
               <input
                 className="input"
                 value={replyText}
-                onChange={(e) => setReplyText(e.target.value)}
+                onChange={(event) => setReplyText(event.target.value)}
                 placeholder="Post an official note or reply..."
                 aria-label="Reply to ticket"
               />
-              <Button type="submit" disabled={!replyText.trim()}>
+              <Button type="submit" loading={busy} disabled={!replyText.trim()}>
                 Reply
               </Button>
             </form>
@@ -149,6 +211,7 @@ const HRTicketDetailPage = () => {
         message={`Close ticket #${ticket.id} (${ticket.subject})?`}
         confirmLabel="✓ Resolve & Close"
         tone="success"
+        loading={busy}
         onCancel={() => setConfirmClose(false)}
         onConfirm={handleResolve}
       />
