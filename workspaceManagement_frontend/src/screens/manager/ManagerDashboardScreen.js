@@ -202,6 +202,22 @@ export const ManagerDashboardScreen = ({ navigation }) => {
         <View style={styles.controlsList}>
           <CardButton
             style={[styles.controlRow, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}
+            onPress={() => navigation.navigate('ManagerAttendance')}
+          >
+            <View style={[styles.controlIconBox, { backgroundColor: '#DBEAFE' }]}>
+              <Icon name="location" size={18} color="#1D4ED8" />
+            </View>
+            <View style={styles.controlInfo}>
+              <Text style={[styles.controlTitle, { color: palette.textPrimary }]}>My Attendance</Text>
+              <Text style={[styles.controlSub, { color: palette.textSecondary }]}>
+                Mark your own check-in and check-out using GPS and photo verification
+              </Text>
+            </View>
+            <Icon name="chevron-forward" size={16} color="#94A3B8" />
+          </CardButton>
+
+          <CardButton
+            style={[styles.controlRow, { backgroundColor: palette.card, borderColor: palette.cardBorder }]}
             onPress={() => navigation.navigate('Team Attendance')}
           >
             <View style={[styles.controlIconBox, { backgroundColor: '#DBEAFE' }]}>
