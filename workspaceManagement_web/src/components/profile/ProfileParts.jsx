@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../theme/ThemeContext';
 import { ROLE_THEMES } from '../../theme/roles';
-import { Avatar, Badge, Button, Card, ConfirmDialog, Icon, Switch, useToast } from '../ui';
+import { Alert, Avatar, Badge, Button, Card, ConfirmDialog, Icon, Switch } from '../ui';
 
 // Building blocks shared by every role's profile page (the mobile app repeats
 // the same avatar card / locked rows / preferences / logout on each one).
@@ -34,11 +34,12 @@ export const ProfileHeader = ({
   subtitle,
   canChangePhoto = false,
   changePhotoLabel = 'Change Profile Photo',
+  onFeedback,
 }) => {
   const { setOwnAvatar } = useAuth();
-  const toast = useToast();
   const fileRef = useRef(null);
   const [saving, setSaving] = useState(false);
+  const [photoFeedback, setPhotoFeedback] = useState(null);
   const theme = ROLE_THEMES[role || user?.role] || ROLE_THEMES.EMPLOYEE;
 
   const handleFile = async (e) => {
@@ -49,9 +50,17 @@ export const ProfileHeader = ({
       const dataUri = await readImageFile(file);
       setSaving(true);
       setOwnAvatar(dataUri);
-      toast.success('Display Picture Updated', 'Your new profile photo is saved on this browser.');
+      const feedback = {
+        tone: 'success',
+        title: 'Display Picture Updated',
+        message: 'Your new profile photo is saved on this browser.',
+      };
+      if (onFeedback) onFeedback(feedback);
+      else setPhotoFeedback(feedback);
     } catch (err) {
-      toast.error('Photo Not Saved', err.message);
+      const feedback = { tone: 'danger', title: 'Photo Not Saved', message: err.message };
+      if (onFeedback) onFeedback(feedback);
+      else setPhotoFeedback(feedback);
     } finally {
       setSaving(false);
     }
@@ -65,6 +74,11 @@ export const ProfileHeader = ({
       <h2 className="profile-name">{user?.name}</h2>
       {subtitle && <p className="text-secondary">{subtitle}</p>}
       <Badge tone="primary" className="profile-role">{roleText || theme.roleLabel}</Badge>
+      {!onFeedback && photoFeedback && (
+        <Alert tone={photoFeedback.tone} title={photoFeedback.title}>
+          {photoFeedback.message}
+        </Alert>
+      )}
       {canChangePhoto && (
         <>
           <input ref={fileRef} type="file" accept="image/*" hidden onChange={handleFile} />

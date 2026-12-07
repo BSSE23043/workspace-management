@@ -5,12 +5,12 @@ import { fetchTeamAttendance, fetchTeamAttendanceCsv } from '../../services/mana
 import { todayStr } from '../../utils/dates';
 import { Page } from '../../components/layout/AppShell';
 import DateStepper from '../../components/common/DateStepper';
-import { Alert, Button, Chip, ChipGroup, EmptyState, Icon, IconButton, Loader, StatusBadge, useToast } from '../../components/ui';
+import { Alert, Button, Chip, ChipGroup, EmptyState, Icon, IconButton, InlineFeedback, Loader, StatusBadge, useInlineFeedback } from '../../components/ui';
 
 // Web port of TeamAttendanceScreen: the manager's direct reports for a day,
 // grouped into checked-in / absent, plus a backend-generated CSV export.
 const TeamAttendancePage = () => {
-  const toast = useToast();
+  const { feedback, showFeedback } = useInlineFeedback();
   const { currentUser } = useAuth();
   const { team, loading, error } = useMyTeam();
   const [logs, setLogs] = useState([]);
@@ -74,7 +74,7 @@ const TeamAttendancePage = () => {
 
   const handleExport = async () => {
     if (rows.length === 0) {
-      toast.info('Nothing to Export', 'No team members are assigned to you yet.');
+      showFeedback('info', 'Nothing to Export', 'No team members are assigned to you yet.');
       return;
     }
     try {
@@ -87,9 +87,9 @@ const TeamAttendancePage = () => {
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      toast.success('Report Exported', `Attendance summary for ${selectedDate} downloaded.`);
+      showFeedback('success', 'Report Exported', `Attendance summary for ${selectedDate} downloaded.`);
     } catch (err) {
-      toast.error('Attendance Export Error', err.message || 'The attendance CSV could not be generated.');
+      showFeedback('danger', 'Attendance Export Error', err.message || 'The attendance CSV could not be generated.');
     }
   };
 
@@ -106,6 +106,7 @@ const TeamAttendancePage = () => {
         </>
       }
     >
+      <InlineFeedback feedback={feedback} />
       <DateStepper value={selectedDate} onChange={setSelectedDate} label="Filter team attendance by date" />
       <ChipGroup className="mb-12">
         {pills.map((p) => (

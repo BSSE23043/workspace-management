@@ -9,7 +9,7 @@ import { fetchHrTickets } from '../../services/ticketApi';
 import { PUNCH_DUTY_ROLES, isOnApprovedLeave, isWeekday } from '../../utils/attendanceStats';
 import { formatDate, todayStr } from '../../utils/dates';
 import { Page } from '../../components/layout/AppShell';
-import { Alert, Badge, Button, Card, EmptyState, IconButton, Loader, SectionTitle, StatCard, StatGrid, StatusBadge, useToast } from '../../components/ui';
+import { Alert, Badge, Button, Card, EmptyState, IconButton, Loader, SectionTitle, StatCard, StatGrid, StatusBadge } from '../../components/ui';
 
 // Web port of HRDashboardScreen: HR dashboard data and review actions are
 // synchronized with the backend.
@@ -18,7 +18,6 @@ const userKey = (value) => String(value || '').trim().toLowerCase();
 
 const HRDashboardPage = () => {
   const { currentUser } = useAuth();
-  const toast = useToast();
   const { users, loading: usersLoading, error: usersError } = useCompanyUsers();
   const today = todayStr();
   const [tickets, setTickets] = useState([]);
@@ -28,6 +27,7 @@ const HRDashboardPage = () => {
   const [salaryConfig, setSalaryConfig] = useState({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [actionFeedback, setActionFeedback] = useState(null);
   const [busyLeaveId, setBusyLeaveId] = useState(null);
   const me = currentUser?.id || currentUser?.email;
 
@@ -83,7 +83,7 @@ const HRDashboardPage = () => {
     );
     const present = new Set(
       todaysLogs
-        .filter((l) => l.status === 'PRESENT' || l.status === 'CORRECTED_PRESENT')
+        .filter((l) => l.status === 'PRESENT')
         .map((l) => String(l.userId).toLowerCase())
     );
     const approvedLeave = leaves.filter(
@@ -112,6 +112,7 @@ const HRDashboardPage = () => {
 
   const decide = async (leave, approve) => {
     setBusyLeaveId(leave.id);
+    setActionFeedback(null);
     try {
       const updated = await reviewLeaveRequest({
         leaveId: leave.id,
@@ -121,10 +122,17 @@ const HRDashboardPage = () => {
       });
       if (!updated) throw new Error('The server did not return the updated leave request.');
       setLeaves((previous) => previous.map((item) => (item.id === leave.id ? updated : item)));
-      if (approve) toast.success('Leave Approved', `${leave.userName}'s leave request approved.`);
-      else toast.info('Leave Rejected', `${leave.userName}'s leave request rejected.`);
+      setActionFeedback({
+        tone: 'success',
+        title: approve ? 'Leave Approved' : 'Leave Rejected',
+        message: `${leave.userName}'s leave request ${approve ? 'approved' : 'rejected'}.`,
+      });
     } catch (err) {
-      toast.error('Leave Update Failed', err.message || 'Could not update this request.');
+      setActionFeedback({
+        tone: 'danger',
+        title: 'Leave Update Failed',
+        message: err.message || 'Could not update this request.',
+      });
     } finally {
       setBusyLeaveId(null);
     }
@@ -147,6 +155,7 @@ const HRDashboardPage = () => {
     >
       {Boolean(loadError) && <Alert tone="danger" title="HR data unavailable">{loadError}</Alert>}
       {Boolean(usersError) && <Alert tone="danger" title="Company roster unavailable">{usersError}</Alert>}
+      {actionFeedback && <Alert tone={actionFeedback.tone} title={actionFeedback.title}>{actionFeedback.message}</Alert>}
       <SectionTitle>Today&apos;s Attendance Overview</SectionTitle>
       <div className="hr-dashboard-stats">
         <StatGrid>

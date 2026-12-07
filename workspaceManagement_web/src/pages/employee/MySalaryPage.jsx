@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { formatCurrency } from '../../utils/salaryCalculator';
 import { Page } from '../../components/layout/AppShell';
-import { Alert, Button, Card, Icon, Loader, SectionTitle, useToast } from '../../components/ui';
+import { Alert, Button, Card, Icon, InlineFeedback, Loader, SectionTitle, useInlineFeedback } from '../../components/ui';
 import useMyPayroll from './useMyPayroll';
 
 // Web port of MySalaryEstimateScreen: net payout hero, attendance telemetry,
@@ -41,13 +41,13 @@ small{display:block;margin-top:24px;color:#64748B}
 
 const MySalaryPage = () => {
   const { currentUser } = useAuth();
-  const toast = useToast();
+  const { feedback, showFeedback } = useInlineFeedback();
   const { estimate, monthLabel, isConfigured, loading, error } = useMyPayroll();
 
   const handleDownload = () => {
     const win = window.open('', '_blank');
     if (!win) {
-      toast.error('Pop-up Blocked', 'Allow pop-ups for this site to open the payslip.');
+      showFeedback('danger', 'Pop-up Blocked', 'Allow pop-ups for this site to open the payslip.');
       return;
     }
     win.document.write(buildPayslipHtml({ user: currentUser, estimate, monthLabel }));
@@ -66,6 +66,7 @@ const MySalaryPage = () => {
 
   return (
     <Page eyebrow="Payroll & Compensation" title="My Transparent Salary Estimate" back="/employee">
+      <InlineFeedback feedback={feedback} />
       {Boolean(error) && <Alert tone="danger" title="Could not load payroll data">{error}</Alert>}
       {!error && !isConfigured && (
         <Alert tone="warning" title="Salary policy not configured">

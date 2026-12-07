@@ -5,7 +5,7 @@ import { createCompanyUser, fetchCompanyUsers, updateCompanyUser } from '../../s
 import { isValidEmail } from '../../utils/validation';
 import { Page } from '../../components/layout/AppShell';
 import { readImageFile } from '../../components/profile/ProfileParts';
-import { Alert, Avatar, Button, Card, Chip, ChipGroup, EmptyState, Input, Loader, Switch, useToast } from '../../components/ui';
+import { Alert, Avatar, Button, Card, Chip, ChipGroup, EmptyState, InlineFeedback, Input, Loader, Switch, useInlineFeedback } from '../../components/ui';
 import { SYSTEM_ROLES } from './companyConstants';
 
 // Web port of EmployeeFormScreen: provision a new company user or edit an
@@ -15,7 +15,7 @@ const DEFAULT_PASSWORD = 'password123';
 const EmployeeFormPage = () => {
   const { email: routeEmail } = useParams();
   const navigate = useNavigate();
-  const toast = useToast();
+  const { feedback, showFeedback } = useInlineFeedback();
   const { currentUser, avatarFor, setAvatarFor } = useAuth();
   const companyId = currentUser?.companyId;
   const fileRef = useRef(null);
@@ -77,7 +77,7 @@ const EmployeeFormPage = () => {
     try {
       setDp(await readImageFile(file));
     } catch (err) {
-      toast.error('Photo Not Used', err.message);
+      showFeedback('danger', 'Photo Not Used', err.message);
     }
   };
 
@@ -119,13 +119,21 @@ const EmployeeFormPage = () => {
         await updateCompanyUser(existingUser.email, payload);
         if (existingUser.email !== normalizedEmail) setAvatarFor(existingUser.email, null);
         setAvatarFor(normalizedEmail, dp);
-        toast.success('Success', `User record for "${payload.name}" updated successfully.`);
       } else {
         await createCompanyUser(payload);
         if (dp) setAvatarFor(normalizedEmail, dp);
-        toast.success('User Provisioned', `New user "${payload.name}" created and provisioned.`);
       }
-      navigate('/admin/employees');
+      navigate('/admin/employees', {
+        state: {
+          feedback: {
+            tone: 'success',
+            title: isEditing ? 'Profile Updated' : 'User Provisioned',
+            message: isEditing
+              ? `User record for "${payload.name}" updated successfully.`
+              : `New user "${payload.name}" created and provisioned.`,
+          },
+        },
+      });
     } catch (err) {
       setSaveError(err.message || 'Failed to save user record to database.');
     } finally {
@@ -154,6 +162,7 @@ const EmployeeFormPage = () => {
 
   return (
     <Page eyebrow="Company Admin Portal" title={title} back="/admin/employees">
+      <InlineFeedback feedback={feedback} />
       {Boolean(loadError) && <Alert tone="danger" title="Could not load company users">{loadError}</Alert>}
       <form onSubmit={handleSave} noValidate>
         <div className="grid-2 align-start">

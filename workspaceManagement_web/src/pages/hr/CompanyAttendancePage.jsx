@@ -58,7 +58,7 @@ const CompanyAttendancePage = () => {
     const real = logs
       .filter((l) => l.date === selectedDate && String(l.userId).toLowerCase() !== String(me).toLowerCase())
       .map((l) => {
-        const verified = l.status === 'PRESENT' || l.status === 'CORRECTED_PRESENT';
+        const verified = l.status === 'PRESENT';
         const user = users.find((item) => String(item.email || item.id).toLowerCase() === String(l.userId).toLowerCase());
         return {
           ...l,
@@ -101,7 +101,6 @@ const CompanyAttendancePage = () => {
     () => ({
       present: dateLogs.filter((l) => l.status === 'PRESENT'),
       open: dateLogs.filter((l) => l.status === 'PRESENT' && !l.checkOutTime),
-      corrected: dateLogs.filter((l) => l.status === 'CORRECTED_PRESENT'),
       absent: dateLogs.filter((l) => l.status === 'ABSENT' || l.status === 'ON_LEAVE'),
     }),
     [dateLogs]
@@ -117,7 +116,6 @@ const CompanyAttendancePage = () => {
   const sections = [
     (selectedStatus === 'ALL' || selectedStatus === 'PRESENT') && { key: 'p', title: 'PRESENT & VERIFIED', tone: 'success', data: lists.present },
     selectedStatus === 'OPEN' && { key: 'o', title: 'OPEN PUNCH SESSIONS', tone: 'info', data: lists.open },
-    selectedStatus === 'ALL' && { key: 'c', title: 'HR CORRECTED RECORDS', tone: 'warning', data: lists.corrected },
     (selectedStatus === 'ALL' || selectedStatus === 'ABSENT') && { key: 'a', title: 'ABSENT & LEAVE LOGS', tone: 'danger', data: lists.absent },
   ].filter((s) => s && s.data.length > 0);
 
@@ -185,7 +183,6 @@ const CompanyAttendancePage = () => {
                       View Check-in Photo
                     </button>
                   )}
-                  {Boolean(item.correctionNote) && <p className="note-box tone-warning">Override: {item.correctionNote}</p>}
                   {Boolean(item.absenceReason) && <p className="note-box tone-danger">Reason: {item.absenceReason}</p>}
                 </li>
               ))}

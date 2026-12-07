@@ -5,14 +5,14 @@ import { hasGoogleMapsKey, isValidCoordinate } from '../../services/googleMaps';
 import { Page } from '../../components/layout/AppShell';
 import CampusMapPreview from '../../components/maps/CampusMapPreview';
 import MapLocationPickerModal from '../../components/maps/MapLocationPickerModal';
-import { Alert, Button, Card, Chip, ChipGroup, Icon, Input, Loader, useToast } from '../../components/ui';
+import { Alert, Button, Card, Chip, ChipGroup, Icon, InlineFeedback, Input, Loader, useInlineFeedback } from '../../components/ui';
 import { ALL_DAYS, normalizeWorkingDays } from './companyConstants';
 
 // Web port of CompanyProfileScreen: identity & schedule, main-campus geofence
 // (Google Maps picker) and the default salary / deduction policy.
 const CompanyProfilePage = () => {
   const { currentUser } = useAuth();
-  const toast = useToast();
+  const { feedback, showFeedback } = useInlineFeedback();
   const companyId = currentUser?.companyId;
 
   const [loading, setLoading] = useState(true);
@@ -98,9 +98,9 @@ const CompanyProfilePage = () => {
         standardWorkingDaysPerMonth: parseInt(workingDaysPerMonth, 10) || 22,
         defaultAbsenceDeduction: parseInt(absenceDeduction, 10) || 5000,
       });
-      toast.success('Configuration Saved', 'Company profile and main campus geofence policy updated.');
+      showFeedback('success', 'Configuration Saved', 'Company profile and main campus geofence policy updated.');
     } catch (err) {
-      toast.error('Save Failed', err.message || 'Could not save company profile to database.');
+      showFeedback('danger', 'Save Failed', err.message || 'Could not save company profile to database.');
     } finally {
       setSaving(false);
     }
@@ -121,6 +121,7 @@ const CompanyProfilePage = () => {
       subtitle={enterpriseId ? `Enterprise ID: ${enterpriseId}` : undefined}
       back="/admin"
     >
+      <InlineFeedback feedback={feedback} />
       {Boolean(loadError) && <Alert tone="danger" title="Could not load the saved profile">{loadError}</Alert>}
       <form onSubmit={handleSave} noValidate>
         <div className="grid-2 align-start">

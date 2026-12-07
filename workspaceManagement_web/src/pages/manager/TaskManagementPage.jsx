@@ -5,7 +5,7 @@ import useMyTeam from '../../hooks/useMyTeam';
 import { createTask, loadTasks } from '../../services/taskApi';
 import { addDays, formatDate, todayStr } from '../../utils/dates';
 import { Page } from '../../components/layout/AppShell';
-import { Alert, Badge, Button, Card, Chip, ChipGroup, EmptyState, Icon, IconButton, Input, Loader, ProgressBar, StatusBadge, TextArea, useToast } from '../../components/ui';
+import { Alert, Badge, Button, Card, Chip, ChipGroup, EmptyState, Icon, IconButton, InlineFeedback, Input, Loader, ProgressBar, StatusBadge, TextArea, useInlineFeedback } from '../../components/ui';
 import { DeadlineCheck, EngineerPicker, PriorityPicker, taskHasConflict } from './taskShared';
 
 // Web port of TaskManagementScreen: status tabs, collapsible create & assign
@@ -20,7 +20,7 @@ const PRIORITY_TONE = { CRITICAL: 'danger', HIGH: 'warning', MEDIUM: 'info', LOW
 
 const TaskManagementPage = () => {
   const { currentUser } = useAuth();
-  const toast = useToast();
+  const { feedback, showFeedback } = useInlineFeedback();
   const { team, loading: teamLoading, error: teamError } = useMyTeam();
   const companyId = currentUser?.companyId;
 
@@ -64,11 +64,11 @@ const TaskManagementPage = () => {
       return;
     }
     if (team.length === 0) {
-      toast.error('No Team Members', 'No employees report to you yet, so a task cannot be assigned.');
+      showFeedback('danger', 'No Team Members', 'No employees report to you yet, so a task cannot be assigned.');
       return;
     }
     if (assignedToIds.length === 0) {
-      toast.error('Select Engineer', 'Click at least one engineer to assign this task.');
+      showFeedback('danger', 'Select Engineer', 'Click at least one engineer to assign this task.');
       return;
     }
     const names = team.filter((u) => assignedToIds.includes(u.id)).map((u) => u.name);
@@ -86,12 +86,12 @@ const TaskManagementPage = () => {
           clientDeadline,
         })
       );
-      toast.success('Task Created & Assigned', `Task "${title.trim()}" assigned to ${names.join(', ')}.`);
+      showFeedback('success', 'Task Created & Assigned', `Task "${title.trim()}" assigned to ${names.join(', ')}.`);
       setTitle('');
       setDescription('');
       setHasFormError(false);
     } catch (err) {
-      toast.error('Task Database Error', err.message || 'The task could not be saved. Is the backend server running?');
+      showFeedback('danger', 'Task Database Error', err.message || 'The task could not be saved. Is the backend server running?');
     } finally {
       setSaving(false);
     }
@@ -103,6 +103,7 @@ const TaskManagementPage = () => {
       title="Team Task Board & Dual Deadlines"
       actions={<IconButton icon="refresh" label="Reload tasks" onClick={reload} />}
     >
+      <InlineFeedback feedback={feedback} />
       <ChipGroup className="mb-12">
         {STATUS_TABS.map((t) => (
           <Chip key={t.id} variant="tab" label={t.label} count={count(t.id)} selected={activeTab === t.id} onClick={() => setActiveTab(t.id)} />
