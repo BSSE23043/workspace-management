@@ -4,7 +4,7 @@ import useCompanyUsers from '../../hooks/useCompanyUsers';
 import { fetchSalaryConfig, saveCompanySalaryConfig, saveEmployeeSalaryOverride } from '../../services/salaryApi';
 import { isValidNumber } from '../../utils/validation';
 import { Page } from '../../components/layout/AppShell';
-import { Alert, Button, Card, EmptyState, Icon, IconButton, Input, Loader, Segmented, useToast } from '../../components/ui';
+import { Alert, Button, Card, EmptyState, Icon, IconButton, Input, Loader, Segmented } from '../../components/ui';
 
 // Web port of SalaryConfigScreen: company-wide salary policy or a
 // per-employee override, with the daily pro-rata rate derived live (same
@@ -35,12 +35,12 @@ const salaryReducer = (state, action) => {
 
 const SalaryConfigPage = () => {
   const { currentUser } = useAuth();
-  const toast = useToast();
   const { users, loading: usersLoading, error: usersError } = useCompanyUsers();
   const [salaryConfig, setSalaryConfig] = useState({ companyWide: {}, overrides: {} });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [actionFeedback, setActionFeedback] = useState(null);
   const { companyWide, overrides } = salaryConfig;
   const [activeScope, setActiveScope] = useState('COMPANY');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
@@ -101,7 +101,7 @@ const SalaryConfigPage = () => {
   const handleSave = async (e) => {
     e.preventDefault();
     if (!isValid) {
-      toast.error('Invalid Input', 'Please enter valid numbers for all salary parameters.');
+      setActionFeedback({ tone: 'danger', title: 'Invalid Input', message: 'Please enter valid numbers for all salary parameters.' });
       return;
     }
     const payload = {
@@ -110,11 +110,12 @@ const SalaryConfigPage = () => {
       deductionPerAbsentDay: parseInt(state.deductionPerAbsentDay, 10),
     };
     if (activeScope === 'OVERRIDE' && !selectedEmployee) {
-      toast.error('No Employee Selected', 'Select an employee before saving an override.');
+      setActionFeedback({ tone: 'danger', title: 'No Employee Selected', message: 'Select an employee before saving an override.' });
       return;
     }
 
     setSaving(true);
+    setActionFeedback(null);
     try {
       const next = activeScope === 'COMPANY'
         ? await saveCompanySalaryConfig(currentUser.email, payload)
@@ -128,14 +129,15 @@ const SalaryConfigPage = () => {
         ? next.companyWide
         : next.overrides[selectedEmployee.email || selectedEmployee.id] || payload;
       dispatch({ type: 'LOAD_CONFIG', payload: savedConfig });
-      toast.success(
-        'Saved',
-        activeScope === 'COMPANY'
+      setActionFeedback({
+        tone: 'success',
+        title: 'Saved',
+        message: activeScope === 'COMPANY'
           ? 'Company-wide default salary policies updated.'
-          : `Employee custom salary override updated for ${selectedEmployee.name}.`
-      );
+          : `Employee custom salary override updated for ${selectedEmployee.name}.`,
+      });
     } catch (err) {
-      toast.error('Save Failed', err.message || 'Could not save salary configuration.');
+      setActionFeedback({ tone: 'danger', title: 'Save Failed', message: err.message || 'Could not save salary configuration.' });
     } finally {
       setSaving(false);
     }
@@ -150,6 +152,7 @@ const SalaryConfigPage = () => {
     >
       {Boolean(loadError) && <Alert tone="danger" title="Could not load salary configuration">{loadError}</Alert>}
       {Boolean(usersError) && <Alert tone="danger" title="Company roster unavailable">{usersError}</Alert>}
+      {actionFeedback && <Alert tone={actionFeedback.tone} title={actionFeedback.title}>{actionFeedback.message}</Alert>}
       {loading || usersLoading ? (
         <Loader label="Loading salary configuration…" />
       ) : (

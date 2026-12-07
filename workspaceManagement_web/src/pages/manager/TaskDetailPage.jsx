@@ -5,7 +5,7 @@ import useMyTeam from '../../hooks/useMyTeam';
 import { addTaskLog, editTask, loadTasks, toggleMilestoneSync } from '../../services/taskApi';
 import { daysBetween, formatDate } from '../../utils/dates';
 import { Page } from '../../components/layout/AppShell';
-import { Alert, Badge, Button, Card, EmptyState, Icon, Input, Loader, Modal, ProgressBar, StatusBadge, TextArea, useToast } from '../../components/ui';
+import { Alert, Badge, Button, Card, EmptyState, Icon, InlineFeedback, Input, Loader, Modal, ProgressBar, StatusBadge, TextArea, useInlineFeedback } from '../../components/ui';
 import { DeadlineCheck, EngineerPicker, PriorityPicker } from './taskShared';
 
 // Web port of TaskDetailScreen: task header with edit modal, 50/50
@@ -14,7 +14,7 @@ import { DeadlineCheck, EngineerPicker, PriorityPicker } from './taskShared';
 const TaskDetailPage = () => {
   const { taskId } = useParams();
   const { currentUser } = useAuth();
-  const toast = useToast();
+  const { feedback, showFeedback } = useInlineFeedback();
   const { team, error: teamError } = useMyTeam();
   const companyId = currentUser?.companyId;
 
@@ -73,10 +73,10 @@ const TaskDetailPage = () => {
     setBusy(key);
     try {
       setTasks(await fn());
-      if (success) toast.success(...success);
+      if (success) showFeedback('success', ...success);
       return true;
     } catch (err) {
-      toast.error('Task Database Error', err.message || 'The change could not be saved.');
+      showFeedback('danger', 'Task Database Error', err.message || 'The change could not be saved.');
       return false;
     } finally {
       setBusy('');
@@ -118,7 +118,7 @@ const TaskDetailPage = () => {
 
   const handleSaveEdit = async () => {
     if (!edit.title.trim()) {
-      toast.error('Validation Error', 'Task title cannot be empty.');
+      showFeedback('danger', 'Validation Error', 'Task title cannot be empty.');
       return;
     }
     const ok = await run(
@@ -146,6 +146,7 @@ const TaskDetailPage = () => {
 
   return (
     <Page eyebrow="Task Detail & Audit" title={task.code} back="/manager/tasks" actions={<Button variant="outline" icon="settings" onClick={openEdit}>Edit Task</Button>}>
+      <InlineFeedback feedback={feedback} />
       {Boolean(teamError) && <Alert tone="danger" title="Team roster unavailable">{teamError}</Alert>}
       <div className="grid-2 align-start">
         <div className="stack">

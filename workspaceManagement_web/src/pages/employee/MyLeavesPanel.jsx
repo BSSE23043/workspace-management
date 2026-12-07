@@ -3,13 +3,13 @@ import { useAuth } from '../../context/AuthContext';
 import { fetchMyLeaves, submitLeaveRequest } from '../../services/leaveApi';
 import { validateLeaveDates } from '../../utils/validation';
 import { addDays, daysBetween, formatDate, todayStr } from '../../utils/dates';
-import { Alert, Button, Card, Input, Loader, SectionTitle, StatusBadge, TextArea, useToast } from '../../components/ui';
+import { Alert, Button, Card, InlineFeedback, Input, Loader, SectionTitle, StatusBadge, TextArea, useInlineFeedback } from '../../components/ui';
 
 // Web port of MyLeaveRequestsScreen: leave form with overlap validation and
 // the employee's submitted requests (stored in MySQL via /api/leaves).
 const MyLeavesPanel = () => {
   const { currentUser } = useAuth();
-  const toast = useToast();
+  const { feedback, showFeedback } = useInlineFeedback();
   const [leaves, setLeaves] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -46,7 +46,7 @@ const MyLeavesPanel = () => {
     setSubmitted(true);
     if (!validation.valid) return;
     if (!reason.trim()) {
-      toast.error('Validation Error', 'Please enter a reason for your leave request.');
+      showFeedback('danger', 'Validation Error', 'Please enter a reason for your leave request.');
       return;
     }
     setSubmitting(true);
@@ -55,12 +55,13 @@ const MyLeavesPanel = () => {
       await reload();
       setReason('');
       setSubmitted(false);
-      toast.success(
+      showFeedback(
+        'success',
         'Leave Request Submitted',
         `Your request for ${daysCount} day${daysCount === 1 ? '' : 's'} has been forwarded to your reporting manager for review.`
       );
     } catch (err) {
-      toast.error('Submission Failed', err.message || 'Could not submit your leave request. Please try again.');
+      showFeedback('danger', 'Submission Failed', err.message || 'Could not submit your leave request. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -69,6 +70,7 @@ const MyLeavesPanel = () => {
   return (
     <div className="grid-2 align-start">
       <Card title="Submit Leave Request" subtitle="Requests are verified against your existing leave dates">
+        <InlineFeedback feedback={feedback} />
         <form onSubmit={handleSubmit} noValidate>
           <div className="grid-2">
             <Input label="Start Date" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />

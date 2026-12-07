@@ -12,9 +12,10 @@ import {
   EmptyState,
   IconButton,
   Input,
+  InlineFeedback,
   Loader,
   Modal,
-  useToast,
+  useInlineFeedback,
 } from '../../components/ui';
 
 // Web port of CompanyAdminsScreen: create a Company Admin (transactional
@@ -22,7 +23,7 @@ import {
 const EMPTY_FORM = { companyName: '', adminName: '', email: '', password: '' };
 
 const CompanyAdminsPage = () => {
-  const toast = useToast();
+  const { feedback, showFeedback } = useInlineFeedback();
   const [admins, setAdmins] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -83,11 +84,11 @@ const CompanyAdminsPage = () => {
     setRemoving(true);
     try {
       await deleteCompanyAdmin(toRemove.email);
-      toast.success('Company Admin Removed', `${toRemove.name} can no longer log in.`);
+      showFeedback('success', 'Company Admin Removed', `${toRemove.name} can no longer log in.`);
       setToRemove(null);
       loadAdmins();
     } catch (err) {
-      toast.error('Remove Failed', err.message || 'Could not remove Company Admin.');
+      showFeedback('danger', 'Remove Failed', err.message || 'Could not remove Company Admin.');
     } finally {
       setRemoving(false);
     }
@@ -99,6 +100,7 @@ const CompanyAdminsPage = () => {
 
   return (
     <Page eyebrow="Super Admin Portal" title="Company Admins" subtitle="Provision and remove Company Admin accounts.">
+      <InlineFeedback feedback={feedback} />
       <div className="split">
         <Card
           title="+ Add Company Admin"

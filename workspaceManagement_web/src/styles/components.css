@@ -373,27 +373,6 @@ button.stat:hover { border-color: var(--primary); }
 .modal-body { padding: 16px 18px; overflow-y: auto; }
 .modal-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--card-border); }
 
-/* ---------- Toasts ---------- */
-.toast-stack { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 1000; max-width: 360px; }
-.toast {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 12px 14px;
-  border-radius: var(--radius);
-  background: var(--surface);
-  border: 1px solid var(--card-border);
-  border-left: 4px solid var(--info);
-  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
-  font-size: 13px;
-  animation: toast-in 0.18s ease-out;
-}
-.toast p { color: var(--text-secondary); margin-top: 2px; }
-.toast-success { border-left-color: var(--success); }
-.toast-danger { border-left-color: var(--danger); }
-.toast-close { margin-left: auto; border: 0; background: transparent; color: var(--text-secondary); cursor: pointer; }
-@keyframes toast-in { from { transform: translateY(8px); opacity: 0; } }
-
 /* ---------- Generic helpers ---------- */
 .text-secondary { color: var(--text-secondary); }
 .text-muted { color: var(--text-muted); }

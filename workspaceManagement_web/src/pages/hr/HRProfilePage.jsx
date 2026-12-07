@@ -1,7 +1,7 @@
 import { useAuth } from '../../context/AuthContext';
 import { Page } from '../../components/layout/AppShell';
 import { LockedDetails, LogoutButton, PreferencesCard, ProfileHeader } from '../../components/profile/ProfileParts';
-import { Icon, SectionTitle, Switch } from '../../components/ui';
+import { Alert, Icon, SectionTitle, Switch } from '../../components/ui';
 import { getItem, setItem } from '../../services/storage';
 import { useState } from 'react';
 
@@ -18,12 +18,21 @@ const NOTIFY_KEY = '@wms_hr_ticket_alerts';
 const HRProfilePage = () => {
   const { currentUser } = useAuth();
   const [notifyOnTickets, setNotifyOnTickets] = useState(() => getItem(NOTIFY_KEY, true));
+  const [photoFeedback, setPhotoFeedback] = useState(null);
 
   return (
     <Page eyebrow="Human Resources" title="HR View Profile & Credentials" back="/hr">
       <div className="profile-layout">
         <div>
-          <ProfileHeader user={currentUser} role="HR" roleText="HR & Payroll Specialist" subtitle={currentUser?.email} canChangePhoto />
+          {photoFeedback && <Alert tone={photoFeedback.tone} title={photoFeedback.title}>{photoFeedback.message}</Alert>}
+          <ProfileHeader
+            user={currentUser}
+            role="HR"
+            roleText="HR & Payroll Specialist"
+            subtitle={currentUser?.email}
+            canChangePhoto
+            onFeedback={setPhotoFeedback}
+          />
         </div>
         <div>
           <SectionTitle>Operational Scope &amp; Privileges</SectionTitle>

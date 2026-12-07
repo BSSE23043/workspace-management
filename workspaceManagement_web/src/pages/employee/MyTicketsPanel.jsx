@@ -3,13 +3,13 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { createHrTicket, fetchMyTickets } from '../../services/ticketApi';
 import { formatDate, todayStr } from '../../utils/dates';
-import { Alert, Button, Card, Input, Loader, SectionTitle, StatusBadge, TextArea, useToast } from '../../components/ui';
+import { Alert, Button, Card, InlineFeedback, Input, Loader, SectionTitle, StatusBadge, TextArea, useInlineFeedback } from '../../components/ui';
 
 // Web port of MyHRTicketsScreen: subject / body / event-date form and the
 // employee's ticket history (stored in MySQL via /api/tickets).
 const MyTicketsPanel = () => {
   const { currentUser } = useAuth();
-  const toast = useToast();
+  const { feedback, showFeedback } = useInlineFeedback();
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -40,11 +40,11 @@ const MyTicketsPanel = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!subject.trim() || !explanation.trim()) {
-      toast.error('Validation Error', 'Subject and body are required.');
+      showFeedback('danger', 'Validation Error', 'Subject and body are required.');
       return;
     }
     if (!eventDate) {
-      toast.error('Validation Error', 'Pick the date of the event you are reporting.');
+      showFeedback('danger', 'Validation Error', 'Pick the date of the event you are reporting.');
       return;
     }
     setSubmitting(true);
@@ -58,9 +58,9 @@ const MyTicketsPanel = () => {
       await reload();
       setSubject('');
       setExplanation('');
-      toast.success('HR Ticket Submitted', 'Your ticket has been placed into the HR Operations Queue.');
+      showFeedback('success', 'HR Ticket Submitted', 'Your ticket has been placed into the HR Operations Queue.');
     } catch (err) {
-      toast.error('Submission Failed', err.message || 'Could not submit your ticket. Please try again.');
+      showFeedback('danger', 'Submission Failed', err.message || 'Could not submit your ticket. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -69,6 +69,7 @@ const MyTicketsPanel = () => {
   return (
     <div className="grid-2 align-start">
       <Card title="Open an HR Ticket" subtitle="Missed punch, payroll discrepancy or any other HR inquiry">
+        <InlineFeedback feedback={feedback} />
         <form onSubmit={handleSubmit} noValidate>
           <Input label="Ticket Subject" value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Forgot to check out" />
           <TextArea

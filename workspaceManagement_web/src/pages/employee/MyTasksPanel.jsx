@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { addTaskLog, loadMyTasks, updateTaskStatus } from '../../services/taskApi';
 import { formatDate } from '../../utils/dates';
-import { Alert, Badge, Button, Card, Chip, ChipGroup, EmptyState, Icon, Loader, ProgressBar, SectionTitle, StatusBadge, TextArea, useToast } from '../../components/ui';
+import { Alert, Badge, Button, Card, Chip, ChipGroup, EmptyState, Icon, InlineFeedback, Loader, ProgressBar, SectionTitle, StatusBadge, TextArea, useInlineFeedback } from '../../components/ui';
 
 // Web port of MyTasksScreen: status tabs, the active-task workspace (progress
 // controller, state + note form, manager/employee message thread) and the
@@ -20,7 +20,7 @@ const clampPct = (n) => Math.min(100, Math.max(0, Number.isFinite(n) ? n : 0));
 
 const MyTasksPanel = () => {
   const { currentUser } = useAuth();
-  const toast = useToast();
+  const { feedback, showFeedback } = useInlineFeedback();
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -78,9 +78,9 @@ const MyTasksPanel = () => {
       });
       setTasks(keepMine(next));
       setNote('');
-      toast.success('Progress Saved', `Task ${activeTask.code} updated to ${taskState.replace('_', ' ')} (${percent}%). Manager notified.`);
+      showFeedback('success', 'Progress Saved', `Task ${activeTask.code} updated to ${taskState.replace('_', ' ')} (${percent}%). Manager notified.`);
     } catch (err) {
-      toast.error('Task Database Error', err.message || 'Progress could not be saved.');
+      showFeedback('danger', 'Task Database Error', err.message || 'Progress could not be saved.');
     } finally {
       setBusy('');
     }
@@ -94,7 +94,7 @@ const MyTasksPanel = () => {
       setTasks(keepMine(await addTaskLog({ taskId: activeTask.id, note: message.trim(), ...author })));
       setMessage('');
     } catch (err) {
-      toast.error('Task Database Error', err.message || 'The message could not be sent.');
+      showFeedback('danger', 'Task Database Error', err.message || 'The message could not be sent.');
     } finally {
       setBusy('');
     }
@@ -107,6 +107,7 @@ const MyTasksPanel = () => {
 
   return (
     <>
+      <InlineFeedback feedback={feedback} />
       {Boolean(loadError) && <Alert tone="danger" title="Task database unavailable">{loadError}</Alert>}
       {!loadError && tasks.length === 0 ? (
         <EmptyState icon="briefcase" title="No tasks assigned yet" message="Tasks your manager assigns to you will appear here." />

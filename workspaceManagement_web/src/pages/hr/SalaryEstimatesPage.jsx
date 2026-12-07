@@ -9,13 +9,12 @@ import { elapsedWorkdaysInMonth, getUnexcusedAbsentDays } from '../../utils/atte
 import { calculateSalaryEstimate, formatCurrency } from '../../utils/salaryCalculator';
 import { monthLabel as toMonthLabel, todayStr } from '../../utils/dates';
 import { Page } from '../../components/layout/AppShell';
-import { Alert, Badge, Button, Card, EmptyState, Icon, IconButton, Loader, SectionTitle, useToast } from '../../components/ui';
+import { Alert, Badge, Button, Card, EmptyState, Icon, IconButton, Loader, SectionTitle } from '../../components/ui';
 
 // Web port of SalaryEstimatesScreen: month-to-date payroll estimate per
 // employee (Formula 4.2 in utils/salaryCalculator) with a featured audit card.
 const SalaryEstimatesPage = () => {
   const { currentUser } = useAuth();
-  const toast = useToast();
   const { users, loading: usersLoading, error: usersError } = useCompanyUsers();
   const [logs, setLogs] = useState([]);
   const [leaves, setLeaves] = useState([]);
@@ -23,6 +22,7 @@ const SalaryEstimatesPage = () => {
   const [trackingStart, setTrackingStart] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [actionFeedback, setActionFeedback] = useState(null);
   const [selectedUserId, setSelectedUserId] = useState('');
   const [isCalculating, setIsCalculating] = useState(false);
   const me = currentUser?.id || currentUser?.email;
@@ -91,7 +91,7 @@ const SalaryEstimatesPage = () => {
     const cfg = salaryConfig.overrides[userId] || salaryConfig.companyWide;
     const base = emp.baseSalary || cfg.baseSalary || cfg.baseSalaryDefault || 0;
     const empLogs = logs.filter((l) => String(l.userId).toLowerCase() === String(userId).toLowerCase() && (l.date || '').startsWith(monthPrefix));
-    const presentDays = empLogs.filter((l) => l.status === 'PRESENT' || l.status === 'CORRECTED_PRESENT').length;
+    const presentDays = empLogs.filter((l) => l.status === 'PRESENT').length;
     const leaveDays = leaves
       .filter((l) => String(l.userId).toLowerCase() === String(userId).toLowerCase() && l.status === 'APPROVED' && (l.startDate || '').startsWith(monthPrefix))
       .reduce((acc, l) => acc + (l.daysCount || 1), 0);
@@ -109,13 +109,24 @@ const SalaryEstimatesPage = () => {
 
   const handleRecalculateAll = async () => {
     setIsCalculating(true);
+    setActionFeedback(null);
     try {
       const result = await reload();
       if (result.succeeded) {
-        toast.success('Payroll Synchronized', `All ${teamMembers.length} workforce salary records recalculated for ${monthLabel}.`);
+        setActionFeedback({
+          tone: 'success',
+          title: 'Payroll Synchronized',
+          message: `All ${teamMembers.length} workforce salary records recalculated for ${monthLabel}.`,
+        });
       } else {
-        toast.error('Payroll Sync Failed', result.errorMessage || 'Could not refresh payroll data.');
+        setActionFeedback({
+          tone: 'danger',
+          title: 'Payroll Sync Failed',
+          message: result.errorMessage || 'Could not refresh payroll data.',
+        });
       }
+    } catch (err) {
+      setActionFeedback({ tone: 'danger', title: 'Payroll Sync Failed', message: err.message || 'Could not refresh payroll data.' });
     } finally {
       setIsCalculating(false);
     }
@@ -144,6 +155,7 @@ const SalaryEstimatesPage = () => {
       </div>
       {Boolean(loadError) && <Alert tone="danger" title="Payroll data unavailable">{loadError}</Alert>}
       {Boolean(usersError) && <Alert tone="danger" title="Company roster unavailable">{usersError}</Alert>}
+      {actionFeedback && <Alert tone={actionFeedback.tone} title={actionFeedback.title}>{actionFeedback.message}</Alert>}
       {!loading && !usersLoading && !loadError && !usersError && missingPolicyCount > 0 && (
         <Alert tone="warning" title="Salary policy required">
           Configure a base salary for {missingPolicyCount} employee{missingPolicyCount === 1 ? '' : 's'} before relying on their estimates.

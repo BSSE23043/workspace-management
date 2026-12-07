@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import Icon from './Icon';
 
 export const Spinner = ({ size = 'md', label }) => (
@@ -27,6 +28,19 @@ export const Alert = ({ tone = 'info', title, children, action }) => (
     {action}
   </div>
 );
+
+export const useInlineFeedback = () => {
+  const [feedback, setFeedback] = useState(null);
+  const showFeedback = (tone, title, message) => setFeedback({ tone, title, message });
+  return { feedback, showFeedback, clearFeedback: () => setFeedback(null) };
+};
+
+export const InlineFeedback = ({ feedback }) =>
+  feedback ? (
+    <Alert tone={feedback.tone} title={feedback.title}>
+      {feedback.message}
+    </Alert>
+  ) : null;
 
 export const EmptyState = ({ icon = 'document-text', title, message, action }) => (
   <div className="empty-state">

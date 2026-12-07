@@ -5,7 +5,7 @@ import { fetchHrTickets, sendTicketMessage, updateHrTicketStatus } from '../../s
 import { formatDate } from '../../utils/dates';
 import { timeAgo } from '../../utils/timeAgo';
 import { Page } from '../../components/layout/AppShell';
-import { Alert, Button, Card, ConfirmDialog, EmptyState, Icon, IconButton, Loader, StatusBadge, useToast } from '../../components/ui';
+import { Alert, Button, Card, ConfirmDialog, EmptyState, Icon, IconButton, Loader, StatusBadge } from '../../components/ui';
 
 const STATE_TEXT = {
   OPEN: 'OPEN (Pending HR Action)',
@@ -17,10 +17,10 @@ const STATE_TEXT = {
 const HRTicketDetailPage = () => {
   const { ticketId } = useParams();
   const { currentUser } = useAuth();
-  const toast = useToast();
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [actionFeedback, setActionFeedback] = useState(null);
   const [busy, setBusy] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [confirmClose, setConfirmClose] = useState(false);
@@ -50,17 +50,18 @@ const HRTicketDetailPage = () => {
   const ticket = tickets.find((item) => item.id === ticketId);
   const isClosed = ticket?.status === 'RESOLVED' || ticket?.status === 'REJECTED';
 
-  const changeStatus = async (status, note, title, message) => {
+  const changeStatus = async (status, note) => {
     if (!ticket || !currentUser?.email || busy) return false;
     setBusy(true);
+    setActionFeedback(null);
     try {
       const updated = await updateHrTicketStatus({ ticketId: ticket.id, hrEmail: currentUser.email, status, note });
       if (!updated) throw new Error('The server did not return the updated ticket.');
       setTickets((previous) => previous.map((item) => (item.id === updated.id ? updated : item)));
-      toast.success(title, message);
+      setActionFeedback({ tone: 'success', title: 'Ticket Updated', message: `Ticket #${ticket.id} is now ${status.replace('_', ' ')}.` });
       return true;
     } catch (err) {
-      toast.error('Ticket Update Failed', err.message || 'Could not update ticket status.');
+      setActionFeedback({ tone: 'danger', title: 'Ticket Update Failed', message: err.message || 'Could not update ticket status.' });
       return false;
     } finally {
       setBusy(false);
@@ -68,37 +69,29 @@ const HRTicketDetailPage = () => {
   };
 
   const handleResolve = async () => {
-    const saved = await changeStatus(
-      'RESOLVED',
-      'Ticket reviewed, resolved and officially closed by HR Operations.',
-      'Ticket Closed',
-      `Ticket #${ticket.id} is now closed and marked RESOLVED.`
-    );
+    const saved = await changeStatus('RESOLVED', 'Ticket reviewed, resolved and officially closed by HR Operations.');
     if (saved) setConfirmClose(false);
   };
 
   const handleInProgress = () =>
-    changeStatus(
-      'IN_PROGRESS',
-      'HR Operations has picked up this ticket. Active investigation with IT/Payroll underway.',
-      'Status Updated',
-      `Ticket #${ticket.id} moved to IN_PROGRESS.`
-    );
+    changeStatus('IN_PROGRESS', 'HR Operations has picked up this ticket. Active investigation with IT/Payroll underway.');
 
   const handleReopen = () =>
-    changeStatus('OPEN', 'Ticket reopened by HR Operations for follow-up review.', 'Ticket Reopened', `Ticket #${ticket.id} has been reopened.`);
+    changeStatus('OPEN', 'Ticket reopened by HR Operations for follow-up review.');
 
   const handleReply = async (event) => {
     event.preventDefault();
     if (!replyText.trim() || !ticket || !currentUser?.email || busy) return;
     setBusy(true);
+    setActionFeedback(null);
     try {
       const updated = await sendTicketMessage({ ticketId: ticket.id, userEmail: currentUser.email, message: replyText.trim() });
       if (!updated) throw new Error('The server did not return the updated ticket.');
       setTickets((previous) => previous.map((item) => (item.id === updated.id ? updated : item)));
       setReplyText('');
+      setActionFeedback({ tone: 'success', title: 'Reply Sent', message: 'Your reply was added to the ticket timeline.' });
     } catch (err) {
-      toast.error('Reply Failed', err.message || 'Could not send this reply.');
+      setActionFeedback({ tone: 'danger', title: 'Reply Failed', message: err.message || 'Could not send this reply.' });
     } finally {
       setBusy(false);
     }
@@ -127,6 +120,7 @@ const HRTicketDetailPage = () => {
   return (
     <Page eyebrow="HR Ticket" title={`Ticket #${ticket.id}`} back="/hr/tickets" actions={<IconButton icon="refresh" label="Reload ticket" onClick={reload} />}>
       {loadError && <Alert tone="danger" title="Could not refresh ticket">{loadError}</Alert>}
+      {actionFeedback && <Alert tone={actionFeedback.tone} title={actionFeedback.title}>{actionFeedback.message}</Alert>}
       <div className="grid-2 align-start">
         <div className="stack">
           <Card>
