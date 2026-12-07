@@ -70,7 +70,7 @@ const MyTicketsPanel = () => {
     <div className="grid-2 align-start">
       <Card title="Open an HR Ticket" subtitle="Missed punch, payroll discrepancy or any other HR inquiry">
         <form onSubmit={handleSubmit} noValidate>
-          <Input label="Ticket Subject" value={subject} maxLength={150} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Forgot to check out" />
+          <Input label="Ticket Subject" value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Forgot to check out" />
           <TextArea
             label="Ticket Body"
             rows={3}
@@ -78,7 +78,7 @@ const MyTicketsPanel = () => {
             onChange={(e) => setExplanation(e.target.value)}
             placeholder="Describe the event you want to report..."
           />
-          <Input label="Event Date" type="date" value={eventDate} max={todayStr()} onChange={(e) => setEventDate(e.target.value)} />
+          <Input label="Event Date" type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
           <Button type="submit" fullWidth loading={submitting}>
             Submit HR Ticket
           </Button>

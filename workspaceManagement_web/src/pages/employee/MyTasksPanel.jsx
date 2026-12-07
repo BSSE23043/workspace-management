@@ -55,7 +55,7 @@ const MyTasksPanel = () => {
     if (!activeTask) return;
     setTaskState(activeTask.status || 'IN_PROGRESS');
     setPercent(clampPct(Number(activeTask.progressPercent)));
-    setNote('');
+    setNote(activeTask.notes || '');
     setMessage('');
   }, [activeTask?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -215,6 +215,7 @@ const MyTasksPanel = () => {
                       <span className="ticket-top">
                         <span className="ticket-id">{t.code}</span>
                         <StatusBadge status={t.status} />
+                        {t.priority && <Badge tone="neutral">{t.priority}</Badge>}
                       </span>
                       <span className="ticket-subject">{t.title}</span>
                       {Boolean(t.description) && <span className="ticket-expl">{t.description}</span>}
