@@ -44,7 +44,7 @@ const EmployeeDashboardPage = () => {
 
   // The task the employee is actively working on: first unfinished one.
   const activeTask = tasks.find((t) => t.status !== 'COMPLETED') || tasks[0];
-  const recentLogs = logs.slice(0, 3);
+  const recentLogs = logs.slice(0, 2);
 
   return (
     <Page eyebrow="Employee Self-Service" title="Employee Daily Workspace" subtitle={currentUser?.companyName || undefined}>
