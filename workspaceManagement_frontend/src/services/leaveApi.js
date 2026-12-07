@@ -26,16 +26,8 @@ export const submitLeaveRequest = async ({
   return payload ? payload.data : null;
 };
 // ---------------------------------------------------------------------------
-// Manager attendance support (approved team leaves)
+// HR review
 // ---------------------------------------------------------------------------
-
-export const fetchTeamLeaves = async (managerEmail) => {
-  const payload = await request(
-    `${MANAGER_LEAVES}?managerEmail=${encodeURIComponent(managerEmail)}`
-  );
-  return readList(payload);
-};
-
 export const fetchHrLeaves = async (hrEmail) => {
   const payload = await request(`/leaves/hr?hrEmail=${encodeURIComponent(hrEmail)}`);
   return readList(payload);

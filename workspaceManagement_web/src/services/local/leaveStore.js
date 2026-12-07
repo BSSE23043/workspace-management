@@ -1,7 +1,7 @@
 import { STORAGE_KEYS, getItem, setItem } from '../storage';
 
-// Port of the mobile leaveService (@wms_leaves): the list HR and managers
-// approve / reject from. Mutations return the updated list.
+// Port of the mobile leaveService (@wms_leaves): HR review state for leave
+// requests. Mutations return the updated list.
 export const loadLeaves = () => {
   const stored = getItem(STORAGE_KEYS.LEAVES, []);
   return Array.isArray(stored) ? stored : [];
@@ -31,5 +31,5 @@ const decide = (leaveId, status, comment) => {
   return saveLeaves(leaves);
 };
 
-export const approveLeave = ({ leaveId, comment }) => decide(leaveId, 'APPROVED', comment || 'Approved by Manager');
-export const rejectLeave = ({ leaveId, comment }) => decide(leaveId, 'REJECTED', comment || 'Rejected by Manager');
+export const approveLeave = ({ leaveId, comment }) => decide(leaveId, 'APPROVED', comment || 'Approved by HR');
+export const rejectLeave = ({ leaveId, comment }) => decide(leaveId, 'REJECTED', comment || 'Rejected by HR');

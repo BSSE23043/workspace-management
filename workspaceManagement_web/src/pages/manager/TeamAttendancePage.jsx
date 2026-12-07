@@ -1,30 +1,49 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import useMyTeam from '../../hooks/useMyTeam';
-import { loadAttendance } from '../../services/local/attendanceStore';
-import { loadLeaves } from '../../services/local/leaveStore';
-import { isOnApprovedLeave } from '../../utils/attendanceStats';
+import { useAuth } from '../../context/AuthContext';
+import { fetchTeamAttendance, fetchTeamAttendanceCsv } from '../../services/managerApi';
 import { todayStr } from '../../utils/dates';
 import { Page } from '../../components/layout/AppShell';
 import DateStepper from '../../components/common/DateStepper';
-import downloadCsv from '../../components/common/downloadCsv';
-import { Alert, Button, Chip, ChipGroup, EmptyState, Icon, Loader, StatusBadge, useToast } from '../../components/ui';
+import { Alert, Button, Chip, ChipGroup, EmptyState, Icon, IconButton, Loader, StatusBadge, useToast } from '../../components/ui';
 
 // Web port of TeamAttendanceScreen: the manager's direct reports for a day,
-// grouped into checked-in / on approved leave / unexcused absent, plus a real
-// CSV export of the day's report.
+// grouped into checked-in / absent, plus a backend-generated CSV export.
 const TeamAttendancePage = () => {
   const toast = useToast();
+  const { currentUser } = useAuth();
   const { team, loading, error } = useMyTeam();
-  const [logs] = useState(loadAttendance);
-  const [leaves] = useState(loadLeaves);
+  const [logs, setLogs] = useState([]);
+  const [loadingData, setLoadingData] = useState(true);
+  const [dataError, setDataError] = useState('');
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const [activeFilter, setActiveFilter] = useState('ALL');
 
+  const reload = useCallback(async () => {
+    if (!currentUser?.email) {
+      setLoadingData(false);
+      setDataError('A manager account is required to load attendance.');
+      return;
+    }
+    setLoadingData(true);
+    try {
+      setLogs(await fetchTeamAttendance(currentUser.email, selectedDate));
+      setDataError('');
+    } catch (err) {
+      setDataError(err.message || 'Could not load team attendance from the database.');
+    } finally {
+      setLoadingData(false);
+    }
+  }, [currentUser?.email, selectedDate]);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
   const rows = useMemo(() => {
-    const dayLogs = logs.filter((l) => l.date === selectedDate);
+    const dayLogs = new Map(logs.map((l) => [String(l.userId || l.id).toLowerCase(), l]));
     return team.map((u) => {
-      const log = dayLogs.find((l) => l.userId === u.id && (l.status === 'PRESENT' || l.status === 'CORRECTED_PRESENT'));
+      const log = dayLogs.get(String(u.email || u.id).toLowerCase());
       if (log) {
         return {
           id: u.id,
@@ -35,40 +54,43 @@ const TeamAttendancePage = () => {
           distance: log.distanceMeters != null ? `${log.distanceMeters}m` : '—',
         };
       }
-      if (isOnApprovedLeave(leaves, u.id, selectedDate)) {
-        return { id: u.id, name: u.name, title: u.title, status: 'ON_LEAVE', checkIn: 'Approved Leave', distance: 'Excused' };
-      }
       return { id: u.id, name: u.name, title: u.title, status: 'ABSENT', checkIn: 'No Punch Recorded', distance: '—' };
     });
-  }, [team, logs, leaves, selectedDate]);
+  }, [team, logs]);
 
   const by = (s) => rows.filter((r) => r.status === s);
   const pills = [
     { id: 'ALL', label: 'All', count: rows.length },
     { id: 'PRESENT', label: 'Present', count: by('PRESENT').length },
-    { id: 'ON_LEAVE', label: 'On Leave', count: by('ON_LEAVE').length },
     { id: 'ABSENT', label: 'Absent', count: by('ABSENT').length },
   ];
   const sections = [
     { id: 'PRESENT', title: 'CHECKED-IN & ACTIVE', tone: 'success' },
-    { id: 'ON_LEAVE', title: 'ON APPROVED LEAVE', tone: 'info' },
     { id: 'ABSENT', title: 'UNEXCUSED ABSENT', tone: 'danger' },
   ]
     .filter((s) => activeFilter === 'ALL' || activeFilter === s.id)
     .map((s) => ({ ...s, data: by(s.id) }))
     .filter((s) => s.data.length > 0);
 
-  const handleExport = () => {
+  const handleExport = async () => {
     if (rows.length === 0) {
       toast.info('Nothing to Export', 'No team members are assigned to you yet.');
       return;
     }
-    downloadCsv(
-      `team-attendance-${selectedDate}.csv`,
-      ['Date', 'Name', 'Email', 'Title', 'Status', 'Punch', 'Distance'],
-      rows.map((r) => [selectedDate, r.name, r.id, r.title, r.status, r.checkIn, r.distance])
-    );
-    toast.success('Report Exported', `Attendance summary for ${selectedDate} downloaded for ${rows.length} team member(s).`);
+    try {
+      const csv = await fetchTeamAttendanceCsv(currentUser.email, selectedDate);
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `team-attendance-${selectedDate}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.success('Report Exported', `Attendance summary for ${selectedDate} downloaded.`);
+    } catch (err) {
+      toast.error('Attendance Export Error', err.message || 'The attendance CSV could not be generated.');
+    }
   };
 
   return (
@@ -77,14 +99,10 @@ const TeamAttendancePage = () => {
       title="Assigned Team Attendance"
       actions={
         <>
-          <Link to="/manager/leaves">
-            <Button variant="outline" icon="calendar">
-              Leave Requests
-            </Button>
-          </Link>
           <Button icon="document-text" onClick={handleExport}>
             Export Daily Report (CSV)
           </Button>
+          <IconButton icon="refresh" label="Reload attendance" onClick={reload} />
         </>
       }
     >
@@ -95,8 +113,9 @@ const TeamAttendancePage = () => {
         ))}
       </ChipGroup>
       {Boolean(error) && <Alert tone="danger" title="Could not load your team">{error}</Alert>}
+      {Boolean(dataError) && <Alert tone="danger" title="Could not load team attendance">{dataError}</Alert>}
 
-      {loading ? (
+      {loading || loadingData ? (
         <Loader label="Loading team…" />
       ) : sections.length === 0 ? (
         <EmptyState

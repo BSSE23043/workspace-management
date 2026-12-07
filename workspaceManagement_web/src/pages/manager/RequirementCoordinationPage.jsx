@@ -1,20 +1,21 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import useCompanyUsers from '../../hooks/useCompanyUsers';
 import {
-  addMilestone,
-  addRequirement,
-  loadRequirements,
-  publishBroadcast,
-  removeMilestone,
-  removeRequirement,
-  toggleMilestone,
-  updateLifecycleState,
-} from '../../services/local/requirementStore';
+  addManagerMilestone,
+  createManagerRequirement,
+  deleteManagerMilestone,
+  deleteManagerRequirement,
+  fetchManagerRequirements,
+  publishManagerBroadcast,
+  toggleManagerMilestone,
+  updateManagerRequirement,
+} from '../../services/managerApi';
 import { formatDate, todayStr } from '../../utils/dates';
 import { timeAgo } from '../../utils/timeAgo';
 import { Page } from '../../components/layout/AppShell';
 import {
+  Alert,
   Button,
   Card,
   Chip,
@@ -24,87 +25,161 @@ import {
   Icon,
   IconButton,
   Input,
+  Loader,
   ProgressBar,
   Select,
   TextArea,
   useToast,
 } from '../../components/ui';
 
-// Web port of RequirementCoordinationScreen: create client requirements,
-// move them through their lifecycle, manage milestones, publish broadcasts to
-// the client and read the client's replies. Stored like the mobile app
-// (@wms_requirements); the client picker uses the company roster from MySQL.
+// Web port of RequirementCoordinationScreen: requirements, milestones and
+// broadcasts are persisted through the manager API; clients come from MySQL.
 const LIFECYCLE_STATES = ['IN_PROGRESS', 'AWAITING_CLIENT', 'COMPLETED'];
 
 const RequirementCoordinationPage = () => {
   const { currentUser } = useAuth();
   const toast = useToast();
-  const { users, loading: usersLoading } = useCompanyUsers();
+  const { users, loading: usersLoading, error: usersError } = useCompanyUsers();
   const clients = useMemo(() => users.filter((u) => u.role === 'CLIENT'), [users]);
 
-  const [requirements, setRequirements] = useState(loadRequirements);
+  const [requirements, setRequirements] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [busy, setBusy] = useState(false);
   const [selectedReqId, setSelectedReqId] = useState(null);
   const activeReq = requirements.find((r) => r.id === selectedReqId) || requirements[0] || null;
 
-  const [showCreate, setShowCreate] = useState(() => loadRequirements().length === 0);
+  const [showCreate, setShowCreate] = useState(false);
   const [newTitle, setNewTitle] = useState('');
-  const [newClientId, setNewClientId] = useState('');
+  const [newClientEmail, setNewClientEmail] = useState('');
   const [newDeadline, setNewDeadline] = useState(todayStr);
   const [newMilestone, setNewMilestone] = useState('');
   const [broadcastText, setBroadcastText] = useState('');
   const [confirm, setConfirm] = useState(null); // { kind: 'req' } | { kind: 'ms', milestone }
 
-  const handleCreate = (e) => {
+  const reload = useCallback(async () => {
+    if (!currentUser?.email) {
+      setLoading(false);
+      setLoadError('A manager account is required to load client requirements.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const list = await fetchManagerRequirements(currentUser.email);
+      setRequirements(list);
+      setSelectedReqId((selected) => (list.some((item) => item.id === selected) ? selected : list[0]?.id || null));
+      setLoadError('');
+      if (list.length === 0) setShowCreate(true);
+    } catch (err) {
+      setLoadError(err.message || 'Could not load client requirements from the database.');
+    } finally {
+      setLoading(false);
+    }
+  }, [currentUser?.email]);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  const runMutation = async (operation, successTitle, successMessage) => {
+    setBusy(true);
+    try {
+      const list = await operation();
+      setRequirements(list);
+      setLoadError('');
+      if (successTitle) toast.success(successTitle, successMessage);
+      return list;
+    } catch (err) {
+      toast.error('Requirement Database Error', err.message || 'The change could not be saved.');
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreate = async (e) => {
     e.preventDefault();
-    const client = clients.find((c) => c.id === newClientId);
+    const client = clients.find((c) => c.email === newClientEmail);
     if (!newTitle.trim()) return toast.error('Validation Error', 'Requirement title is required.');
     if (!client) return toast.error('Validation Error', 'Please choose a client organization from the dropdown.');
-    const next = addRequirement({
-      title: newTitle.trim(),
-      organization: client.name,
-      clientRepresentative: client.email || client.name,
-      clientId: client.id,
-      clientEmail: client.email || '',
-      contractDeadline: newDeadline,
-    });
-    setRequirements(next);
+    const next = await runMutation(
+      () => createManagerRequirement({
+        authorEmail: currentUser?.email,
+        clientEmail: client.email,
+        title: newTitle.trim(),
+        deadline: newDeadline,
+      }),
+      'Requirement Created',
+      `New client requirement initialized for ${client.name}.`
+    );
+    if (!next) return;
     setSelectedReqId(next[0]?.id || null);
     setNewTitle('');
-    setNewClientId('');
+    setNewClientEmail('');
     setShowCreate(false);
-    toast.success('Requirement Created', `New client requirement initialized for ${client.name}.`);
   };
 
-  const handleAddMilestone = (e) => {
+  const handleAddMilestone = async (e) => {
     e.preventDefault();
     if (!newMilestone.trim() || !activeReq) return;
-    setRequirements(addMilestone({ reqId: activeReq.id, title: newMilestone.trim() }));
-    setNewMilestone('');
+    const next = await runMutation(() => addManagerMilestone({
+      reqId: activeReq.id,
+      title: newMilestone.trim(),
+      authorEmail: currentUser?.email,
+    }));
+    if (next) setNewMilestone('');
   };
 
-  const handleConfirm = () => {
-    if (confirm?.kind === 'req') {
-      setRequirements(removeRequirement({ reqId: activeReq.id }));
-      setSelectedReqId(null);
-      toast.info('Requirement Removed', `${activeReq.code} was deleted.`);
-    } else if (confirm?.kind === 'ms') {
-      setRequirements(removeMilestone({ reqId: activeReq.id, milestoneId: confirm.milestone.id }));
+  const handleConfirm = async () => {
+    if (!activeReq || !confirm) return;
+    if (confirm.kind === 'req') {
+      const next = await runMutation(
+        () => deleteManagerRequirement({ reqId: activeReq.id, authorEmail: currentUser?.email }),
+        'Requirement Removed',
+        `${activeReq.code} was deleted.`
+      );
+      if (next) setSelectedReqId(next[0]?.id || null);
+    } else {
+      await runMutation(() => deleteManagerMilestone({
+        reqId: activeReq.id,
+        milestoneId: confirm.milestone.id,
+        authorEmail: currentUser?.email,
+      }));
     }
     setConfirm(null);
   };
 
-  const handlePublish = (e) => {
+  const handlePublish = async (e) => {
     e.preventDefault();
     if (!broadcastText.trim() || !activeReq) return;
-    setRequirements(
-      publishBroadcast({
+    const next = await runMutation(
+      () => publishManagerBroadcast({
         reqId: activeReq.id,
-        author: currentUser?.name ? `${currentUser.name} (Engineering Manager)` : 'Engineering Management',
+        authorEmail: currentUser?.email,
         content: broadcastText.trim(),
-      })
+      }),
+      'Broadcast Published',
+      `Update is now published for ${activeReq.organization} (${activeReq.code}).`
     );
-    setBroadcastText('');
-    toast.success('Broadcast Published', `Update is now published for ${activeReq.organization} (${activeReq.code}).`);
+    if (next) setBroadcastText('');
+  };
+
+  const changeLifecycle = (lifecycleState) => {
+    if (!activeReq || activeReq.lifecycleState === lifecycleState) return;
+    runMutation(() => updateManagerRequirement({
+      reqId: activeReq.id,
+      lifecycleState,
+      authorEmail: currentUser?.email,
+    }));
+  };
+
+  const changeMilestone = (milestoneId) => {
+    if (!activeReq) return;
+    runMutation(() => toggleManagerMilestone({
+      reqId: activeReq.id,
+      milestoneId,
+      authorEmail: currentUser?.email,
+    }));
   };
 
   return (
@@ -112,11 +187,16 @@ const RequirementCoordinationPage = () => {
       eyebrow="Engineering Management"
       title="Client Requirement Coordination"
       actions={
-        <Button icon={showCreate ? 'close' : 'add'} variant={showCreate ? 'outline' : 'primary'} onClick={() => setShowCreate((s) => !s)}>
-          {showCreate ? 'Close Form' : 'New Requirement'}
-        </Button>
+        <>
+          <IconButton icon="refresh" label="Reload requirements" onClick={reload} />
+          <Button icon={showCreate ? 'close' : 'add'} variant={showCreate ? 'outline' : 'primary'} onClick={() => setShowCreate((s) => !s)}>
+            {showCreate ? 'Close Form' : 'New Requirement'}
+          </Button>
+        </>
       }
     >
+      {Boolean(usersError) && <Alert tone="danger" title="Client roster unavailable">{usersError}</Alert>}
+      {Boolean(loadError) && <Alert tone="danger" title="Could not load client requirements">{loadError}</Alert>}
       {showCreate && (
         <Card
           title="+ Create New Client Requirement"
@@ -127,16 +207,16 @@ const RequirementCoordinationPage = () => {
               <Input label="Requirement Title *" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="e.g. Acme Multi-Tenant Auth & Billing" />
               <Select
                 label="Client Organization *"
-                value={newClientId}
-                onChange={(e) => setNewClientId(e.target.value)}
+                value={newClientEmail}
+                onChange={(e) => setNewClientEmail(e.target.value)}
                 placeholder={usersLoading ? 'Loading clients…' : 'Select a client from your company…'}
-                options={clients.map((c) => ({ value: c.id, label: `${c.name}${c.email ? ` — ${c.email}` : ''}` }))}
+                options={clients.map((c) => ({ value: c.email, label: `${c.name}${c.email ? ` — ${c.email}` : ''}` }))}
                 helperText={!usersLoading && clients.length === 0 ? 'No clients yet. Ask your Company Admin to provision a CLIENT account first.' : undefined}
               />
               <Input label="Contractual Client Deadline" type="date" value={newDeadline} onChange={(e) => setNewDeadline(e.target.value)} />
             </div>
             <div className="form-actions">
-              <Button type="submit" icon="checkmark">
+              <Button type="submit" icon="checkmark" loading={busy} disabled={usersLoading}>
                 Save &amp; Scope Requirement
               </Button>
             </div>
@@ -144,7 +224,9 @@ const RequirementCoordinationPage = () => {
         </Card>
       )}
 
-      {requirements.length === 0 ? (
+      {loading ? (
+        <Loader label="Loading client requirements…" />
+      ) : requirements.length === 0 ? (
         <EmptyState
           icon="flag"
           title="No client requirements yet"
@@ -182,7 +264,7 @@ const RequirementCoordinationPage = () => {
                         {activeReq.contractDeadline ? ` • Due ${formatDate(activeReq.contractDeadline)}` : ''}
                       </p>
                     </div>
-                    <IconButton icon="trash" label={`Remove ${activeReq.code}`} className="icon-btn-danger" onClick={() => setConfirm({ kind: 'req' })} />
+                    <IconButton icon="trash" label={`Remove ${activeReq.code}`} className="icon-btn-danger" disabled={busy} onClick={() => setConfirm({ kind: 'req' })} />
                   </div>
                   <span className="field-label mt-8">Lifecycle State</span>
                   <ChipGroup>
@@ -191,7 +273,7 @@ const RequirementCoordinationPage = () => {
                         key={st}
                         label={st.replace('_', ' ')}
                         selected={activeReq.lifecycleState === st}
-                        onClick={() => setRequirements(updateLifecycleState({ reqId: activeReq.id, lifecycleState: st }))}
+                        onClick={() => changeLifecycle(st)}
                       />
                     ))}
                   </ChipGroup>
@@ -209,11 +291,11 @@ const RequirementCoordinationPage = () => {
                           <input
                             type="checkbox"
                             checked={m.isCompleted}
-                            onChange={() => setRequirements(toggleMilestone({ reqId: activeReq.id, milestoneId: m.id }))}
+                            onChange={() => changeMilestone(m.id)}
                           />
                           <span>{m.title}</span>
                         </label>
-                        <IconButton icon="close" size={14} label={`Remove milestone ${m.title}`} onClick={() => setConfirm({ kind: 'ms', milestone: m })} />
+                        <IconButton icon="close" size={14} label={`Remove milestone ${m.title}`} disabled={busy} onClick={() => setConfirm({ kind: 'ms', milestone: m })} />
                       </li>
                     ))}
                   </ul>
@@ -225,7 +307,7 @@ const RequirementCoordinationPage = () => {
                       placeholder="+ Add new milestone deliverable..."
                       aria-label="New milestone"
                     />
-                    <Button type="submit" variant="outline" disabled={!newMilestone.trim()}>
+                    <Button type="submit" variant="outline" disabled={!newMilestone.trim() || busy}>
                       Add
                     </Button>
                   </form>
@@ -245,7 +327,7 @@ const RequirementCoordinationPage = () => {
                       onChange={(e) => setBroadcastText(e.target.value)}
                       placeholder={`Draft progress broadcast for ${activeReq.organization}...`}
                     />
-                    <Button type="submit" icon="chatbubble-ellipses" fullWidth disabled={!broadcastText.trim()}>
+                    <Button type="submit" icon="chatbubble-ellipses" fullWidth disabled={!broadcastText.trim() || busy}>
                       Publish Broadcast to {activeReq.organization}
                     </Button>
                   </form>
