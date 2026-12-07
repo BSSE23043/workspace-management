@@ -141,6 +141,19 @@ INSERT INTO users (
     company_name = VALUES(company_name),
     is_active = VALUES(is_active);
 
+-- Initial company-wide payroll policy for the HR payroll screens.
+-- Preserve an existing policy when the demo seed is run again.
+INSERT INTO salary_configs (
+    id, company_id, user_email, base_salary, working_days_per_month, rate_absent
+)
+SELECT
+    'e87f049e-698c-4c9f-b26c-dc7e9f4e3b51', 'CO-001', NULL, 150000.00, 22, 5000.00
+WHERE NOT EXISTS (
+    SELECT 1
+      FROM salary_configs
+     WHERE company_id = 'CO-001' AND user_email IS NULL
+);
+
 -- ----------------------------------------------------------------------------
 -- Demo HR tickets raised by the demo employee (employee portal)
 -- ----------------------------------------------------------------------------

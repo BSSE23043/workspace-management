@@ -36,7 +36,7 @@ const SalaryEstimatesPage = () => {
     if (!currentUser?.email) {
       setLoading(false);
       setLoadError('The HR account is missing its email address.');
-      return false;
+      return { succeeded: false, errorMessage: 'The HR account is missing its email address.' };
     }
 
     setLoading(true);
@@ -66,9 +66,10 @@ const SalaryEstimatesPage = () => {
       setSalaryConfig({ companyWide: {}, overrides: {} });
       failures.push('salary configuration');
     }
-    setLoadError(failures.length ? `Could not load ${failures.join(', ')} from the database.` : '');
+    const errorMessage = failures.length ? `Could not load ${failures.join(', ')} from the database.` : '';
+    setLoadError(errorMessage);
     setLoading(false);
-    return failures.length === 0;
+    return { succeeded: failures.length === 0, errorMessage };
   }, [currentUser?.email, monthPrefix, today]);
 
   useEffect(() => {
@@ -80,6 +81,10 @@ const SalaryEstimatesPage = () => {
     [users, me]
   );
   const selectedUser = teamMembers.find((u) => u.id === selectedUserId) || teamMembers[0];
+  const missingPolicyCount = teamMembers.filter((user) => {
+    const config = salaryConfig.overrides[user.email || user.id] || salaryConfig.companyWide;
+    return !(user.baseSalary || config.baseSalary || config.baseSalaryDefault);
+  }).length;
 
   const breakdownFor = (emp) => {
     const userId = emp.email || emp.id;
@@ -105,11 +110,11 @@ const SalaryEstimatesPage = () => {
   const handleRecalculateAll = async () => {
     setIsCalculating(true);
     try {
-      const succeeded = await reload();
-      if (succeeded) {
-      toast.success('Payroll Synchronized', `All ${teamMembers.length} workforce salary records recalculated for ${monthLabel}.`);
+      const result = await reload();
+      if (result.succeeded) {
+        toast.success('Payroll Synchronized', `All ${teamMembers.length} workforce salary records recalculated for ${monthLabel}.`);
       } else {
-        toast.error('Payroll Sync Failed', loadError || 'Could not refresh payroll data.');
+        toast.error('Payroll Sync Failed', result.errorMessage || 'Could not refresh payroll data.');
       }
     } finally {
       setIsCalculating(false);
@@ -139,6 +144,11 @@ const SalaryEstimatesPage = () => {
       </div>
       {Boolean(loadError) && <Alert tone="danger" title="Payroll data unavailable">{loadError}</Alert>}
       {Boolean(usersError) && <Alert tone="danger" title="Company roster unavailable">{usersError}</Alert>}
+      {!loading && !usersLoading && !loadError && !usersError && missingPolicyCount > 0 && (
+        <Alert tone="warning" title="Salary policy required">
+          Configure a base salary for {missingPolicyCount} employee{missingPolicyCount === 1 ? '' : 's'} before relying on their estimates.
+        </Alert>
+      )}
 
       {loading || usersLoading ? (
         <Loader label="Loading payroll…" />

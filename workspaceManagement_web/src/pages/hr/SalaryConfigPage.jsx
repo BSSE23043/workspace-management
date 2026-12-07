@@ -25,7 +25,7 @@ const salaryReducer = (state, action) => {
         baseSalary: String(base),
         expectedWorkingDays: String(days),
         dailyProRata: days > 0 ? Math.round(base / days) : 0,
-        deductionPerAbsentDay: String(action.payload.deductionPerAbsentDay || 5000),
+        deductionPerAbsentDay: String(action.payload.deductionPerAbsentDay ?? 5000),
       };
     }
     default:
@@ -72,7 +72,8 @@ const SalaryConfigPage = () => {
   const eligible = users.filter((u) => u.role === 'EMPLOYEE' || u.role === 'MANAGER');
   const selectedEmployee = eligible.find((u) => u.id === selectedEmployeeId) || eligible[0];
 
-  const configFor = (emp) => overrides[emp?.id] || { ...companyWide, baseSalary: companyWide.baseSalary || companyWide.baseSalaryDefault };
+  const configFor = (emp) =>
+    overrides[emp?.email || emp?.id] || { ...companyWide, baseSalary: companyWide.baseSalary || companyWide.baseSalaryDefault };
 
   // Once the roster arrives in override mode, load the first employee's values.
   useEffect(() => {
@@ -187,7 +188,7 @@ const SalaryConfigPage = () => {
                     <span className="list-item-sub">{emp.id}</span>
                     <span className="emp-chip-salary">
                       Base: PKR {Number(cfg.baseSalary || 150000).toLocaleString()}
-                      {overrides[emp.id] ? ' • custom' : ''}
+                      {overrides[emp.email || emp.id] ? ' • custom' : ''}
                     </span>
                   </button>
                 );

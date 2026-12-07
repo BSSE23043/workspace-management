@@ -14,20 +14,21 @@ import { Alert, Badge, Button, Card, EmptyState, IconButton, Loader, SectionTitl
 // Web port of HRDashboardScreen: HR dashboard data and review actions are
 // synchronized with the backend.
 const pad = (n) => String(n).padStart(2, '0');
+const userKey = (value) => String(value || '').trim().toLowerCase();
 
 const HRDashboardPage = () => {
   const { currentUser } = useAuth();
   const toast = useToast();
   const { users, loading: usersLoading, error: usersError } = useCompanyUsers();
+  const today = todayStr();
   const [tickets, setTickets] = useState([]);
   const [leaves, setLeaves] = useState([]);
   const [logs, setLogs] = useState([]);
-  const [trackingStart, setTrackingStart] = useState(todayStr);
+  const [trackingStart, setTrackingStart] = useState(today);
   const [salaryConfig, setSalaryConfig] = useState({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [busyLeaveId, setBusyLeaveId] = useState(null);
-  const today = todayStr();
   const me = currentUser?.id || currentUser?.email;
 
   const reload = useCallback(async () => {
@@ -86,7 +87,7 @@ const HRDashboardPage = () => {
         .map((l) => String(l.userId).toLowerCase())
     );
     const approvedLeave = leaves.filter(
-      (l) => l.userId !== me && l.status === 'APPROVED' && l.startDate <= today && l.endDate >= today
+      (l) => userKey(l.userId) !== userKey(me) && l.status === 'APPROVED' && l.startDate <= today && l.endDate >= today
     ).length;
     const absents = today >= trackingStart && isWeekday(today)
       ? users.filter(
@@ -118,6 +119,7 @@ const HRDashboardPage = () => {
         status: approve ? 'APPROVED' : 'REJECTED',
         comment: approve ? 'Approved by HR' : 'Rejected by HR',
       });
+      if (!updated) throw new Error('The server did not return the updated leave request.');
       setLeaves((previous) => previous.map((item) => (item.id === leave.id ? updated : item)));
       if (approve) toast.success('Leave Approved', `${leave.userName}'s leave request approved.`);
       else toast.info('Leave Rejected', `${leave.userName}'s leave request rejected.`);
