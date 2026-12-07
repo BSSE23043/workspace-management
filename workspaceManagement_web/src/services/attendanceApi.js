@@ -1,6 +1,24 @@
 import { API_BASE_URL } from '../config/api';
 import request, { enc } from './http';
 
+const mapCompanyAttendance = (payload) => ({
+  records: Array.isArray(payload?.data) ? payload.data : [],
+  trackingStart: payload?.trackingStart || null,
+});
+
+export const fetchCompanyAttendance = async (hrEmail, date) => {
+  const payload = await request(`/attendance/company?hrEmail=${enc(hrEmail)}&date=${enc(date)}`);
+  return mapCompanyAttendance(payload);
+};
+
+export const fetchCompanyAttendanceRange = async (hrEmail, startDate, endDate) => {
+  const query = `hrEmail=${enc(hrEmail)}&startDate=${enc(startDate)}&endDate=${enc(endDate)}`;
+  return mapCompanyAttendance(await request(`/attendance/company?${query}`));
+};
+
+export const getAttendancePhotoUri = (attendanceId, hrEmail) =>
+  `${API_BASE_URL}/attendance/photos/${enc(attendanceId)}?hrEmail=${enc(hrEmail)}`;
+
 export const fetchMyAttendance = async (userEmail) => {
   const payload = await request(`/attendance?userEmail=${enc(userEmail)}`);
   return Array.isArray(payload?.data) ? payload.data : [];

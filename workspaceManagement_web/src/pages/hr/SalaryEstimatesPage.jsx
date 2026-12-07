@@ -1,25 +1,28 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import useCompanyUsers from '../../hooks/useCompanyUsers';
-import { loadAttendance } from '../../services/local/attendanceStore';
-import { loadLeaves } from '../../services/local/leaveStore';
-import { loadSalaryConfig } from '../../services/local/salaryStore';
-import { attendanceTrackingStart, elapsedWorkdaysInMonth, getUnexcusedAbsentDays } from '../../utils/attendanceStats';
+import { fetchCompanyAttendanceRange } from '../../services/attendanceApi';
+import { fetchHrLeaves } from '../../services/leaveApi';
+import { fetchSalaryConfig } from '../../services/salaryApi';
+import { elapsedWorkdaysInMonth, getUnexcusedAbsentDays } from '../../utils/attendanceStats';
 import { calculateSalaryEstimate, formatCurrency } from '../../utils/salaryCalculator';
 import { monthLabel as toMonthLabel, todayStr } from '../../utils/dates';
 import { Page } from '../../components/layout/AppShell';
-import { Alert, Badge, Button, Card, EmptyState, Icon, Loader, SectionTitle, useToast } from '../../components/ui';
+import { Alert, Badge, Button, Card, EmptyState, Icon, IconButton, Loader, SectionTitle, useToast } from '../../components/ui';
 
 // Web port of SalaryEstimatesScreen: month-to-date payroll estimate per
 // employee (Formula 4.2 in utils/salaryCalculator) with a featured audit card.
 const SalaryEstimatesPage = () => {
   const { currentUser } = useAuth();
   const toast = useToast();
-  const { users, loading, error } = useCompanyUsers();
-  const [logs, setLogs] = useState(loadAttendance);
-  const [leaves, setLeaves] = useState(loadLeaves);
-  const [salaryConfig, setSalaryConfig] = useState(loadSalaryConfig);
+  const { users, loading: usersLoading, error: usersError } = useCompanyUsers();
+  const [logs, setLogs] = useState([]);
+  const [leaves, setLeaves] = useState([]);
+  const [salaryConfig, setSalaryConfig] = useState({ companyWide: {}, overrides: {} });
+  const [trackingStart, setTrackingStart] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [selectedUserId, setSelectedUserId] = useState('');
   const [isCalculating, setIsCalculating] = useState(false);
   const me = currentUser?.id || currentUser?.email;
@@ -27,21 +30,65 @@ const SalaryEstimatesPage = () => {
   const today = todayStr();
   const monthPrefix = today.slice(0, 7);
   const monthLabel = toMonthLabel(monthPrefix);
-  const workdaysElapsed = elapsedWorkdaysInMonth(monthPrefix, today, attendanceTrackingStart(logs, today));
+  const workdaysElapsed = elapsedWorkdaysInMonth(monthPrefix, today, trackingStart || today);
+
+  const reload = useCallback(async () => {
+    if (!currentUser?.email) {
+      setLoading(false);
+      setLoadError('The HR account is missing its email address.');
+      return false;
+    }
+
+    setLoading(true);
+    const monthStart = `${monthPrefix}-01`;
+    const results = await Promise.allSettled([
+      fetchCompanyAttendanceRange(currentUser.email, monthStart, today),
+      fetchHrLeaves(currentUser.email),
+      fetchSalaryConfig(currentUser.email),
+    ]);
+
+    const failures = [];
+    if (results[0].status === 'fulfilled') {
+      setLogs(results[0].value.records);
+      setTrackingStart(results[0].value.trackingStart || today);
+    } else {
+      setLogs([]);
+      setTrackingStart(today);
+      failures.push('attendance');
+    }
+    if (results[1].status === 'fulfilled') setLeaves(results[1].value);
+    else {
+      setLeaves([]);
+      failures.push('leave requests');
+    }
+    if (results[2].status === 'fulfilled') setSalaryConfig(results[2].value);
+    else {
+      setSalaryConfig({ companyWide: {}, overrides: {} });
+      failures.push('salary configuration');
+    }
+    setLoadError(failures.length ? `Could not load ${failures.join(', ')} from the database.` : '');
+    setLoading(false);
+    return failures.length === 0;
+  }, [currentUser?.email, monthPrefix, today]);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
 
   const teamMembers = useMemo(
-    () => users.filter((u) => ['EMPLOYEE', 'MANAGER', 'HR'].includes(u.role) && u.id !== me),
+    () => users.filter((u) => ['EMPLOYEE', 'MANAGER', 'HR'].includes(u.role) && String(u.email || u.id).toLowerCase() !== String(me).toLowerCase()),
     [users, me]
   );
   const selectedUser = teamMembers.find((u) => u.id === selectedUserId) || teamMembers[0];
 
   const breakdownFor = (emp) => {
-    const cfg = salaryConfig.overrides[emp.id] || salaryConfig.companyWide;
+    const userId = emp.email || emp.id;
+    const cfg = salaryConfig.overrides[userId] || salaryConfig.companyWide;
     const base = emp.baseSalary || cfg.baseSalary || cfg.baseSalaryDefault || 0;
-    const empLogs = logs.filter((l) => l.userId === emp.id && (l.date || '').startsWith(monthPrefix));
+    const empLogs = logs.filter((l) => String(l.userId).toLowerCase() === String(userId).toLowerCase() && (l.date || '').startsWith(monthPrefix));
     const presentDays = empLogs.filter((l) => l.status === 'PRESENT' || l.status === 'CORRECTED_PRESENT').length;
     const leaveDays = leaves
-      .filter((l) => l.userId === emp.id && l.status === 'APPROVED' && (l.startDate || '').startsWith(monthPrefix))
+      .filter((l) => String(l.userId).toLowerCase() === String(userId).toLowerCase() && l.status === 'APPROVED' && (l.startDate || '').startsWith(monthPrefix))
       .reduce((acc, l) => acc + (l.daysCount || 1), 0);
     return calculateSalaryEstimate({
       baseSalary: base,
@@ -55,15 +102,18 @@ const SalaryEstimatesPage = () => {
 
   const current = selectedUser ? breakdownFor(selectedUser) : null;
 
-  const handleRecalculateAll = () => {
+  const handleRecalculateAll = async () => {
     setIsCalculating(true);
-    setLogs(loadAttendance());
-    setLeaves(loadLeaves());
-    setSalaryConfig(loadSalaryConfig());
-    setTimeout(() => {
-      setIsCalculating(false);
+    try {
+      const succeeded = await reload();
+      if (succeeded) {
       toast.success('Payroll Synchronized', `All ${teamMembers.length} workforce salary records recalculated for ${monthLabel}.`);
-    }, 400);
+      } else {
+        toast.error('Payroll Sync Failed', loadError || 'Could not refresh payroll data.');
+      }
+    } finally {
+      setIsCalculating(false);
+    }
   };
 
   return (
@@ -72,6 +122,7 @@ const SalaryEstimatesPage = () => {
       title="Employee Salary Estimates & Audit"
       actions={
         <>
+          <IconButton icon="refresh" label="Reload payroll data" onClick={reload} />
           <Link to="/hr/payroll/config">
             <Button variant="outline" icon="settings">
               Salary Policy
@@ -86,9 +137,10 @@ const SalaryEstimatesPage = () => {
       <div className="month-badge">
         <Icon name="calendar" size={16} /> {monthLabel} Cycle • {workdaysElapsed} working day{workdaysElapsed === 1 ? '' : 's'} tracked so far
       </div>
-      {Boolean(error) && <Alert tone="danger" title="Could not load the company roster">{error}</Alert>}
+      {Boolean(loadError) && <Alert tone="danger" title="Payroll data unavailable">{loadError}</Alert>}
+      {Boolean(usersError) && <Alert tone="danger" title="Company roster unavailable">{usersError}</Alert>}
 
-      {loading ? (
+      {loading || usersLoading ? (
         <Loader label="Loading payroll…" />
       ) : !selectedUser ? (
         <EmptyState
@@ -153,7 +205,7 @@ const SalaryEstimatesPage = () => {
                       <span className="queue-right">
                         <strong>{formatCurrency(payout.netSalary)}</strong>
                         <span className="tone-text-warning">
-                          {salaryConfig.overrides[u.id] ? 'Override • ' : ''}Estimate
+                          {salaryConfig.overrides[u.email || u.id] ? 'Override • ' : ''}Estimate
                         </span>
                       </span>
                       <Icon name="chevron-forward" size={16} />

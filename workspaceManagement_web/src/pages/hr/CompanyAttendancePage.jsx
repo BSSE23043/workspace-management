@@ -1,56 +1,90 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import useCompanyUsers from '../../hooks/useCompanyUsers';
-import { loadAttendance } from '../../services/local/attendanceStore';
-import { loadLeaves } from '../../services/local/leaveStore';
-import { PUNCH_DUTY_ROLES, attendanceTrackingStart, isOnApprovedLeave, isWeekday } from '../../utils/attendanceStats';
+import { fetchCompanyAttendance, getAttendancePhotoUri } from '../../services/attendanceApi';
+import { fetchHrLeaves } from '../../services/leaveApi';
+import { PUNCH_DUTY_ROLES, isOnApprovedLeave, isWeekday } from '../../utils/attendanceStats';
 import { formatDate, todayStr } from '../../utils/dates';
 import DateStepper from '../../components/common/DateStepper';
 import { Page } from '../../components/layout/AppShell';
-import { Alert, Button, Chip, ChipGroup, EmptyState, Icon, IconButton, Loader, StatusBadge, useToast } from '../../components/ui';
+import { Alert, Chip, ChipGroup, EmptyState, Icon, IconButton, Loader, Modal, StatusBadge } from '../../components/ui';
 
-// Web port of CompanyAttendanceScreen: day stepper + date picker, status
-// filter pills and sectioned punch records. Users on punch duty with no log
-// for an elapsed working day are synthesised as ABSENT / ON_LEAVE, exactly
-// like the mobile screen.
+// Web port of CompanyAttendanceScreen: company attendance and approved leave
+// are read from the backend; missing punches are synthesized for elapsed workdays.
 const CompanyAttendancePage = () => {
   const { currentUser } = useAuth();
-  const toast = useToast();
   const { users, loading, error } = useCompanyUsers();
   const today = todayStr();
   const me = currentUser?.id || currentUser?.email;
 
   const [selectedDate, setSelectedDate] = useState(today);
   const [selectedStatus, setSelectedStatus] = useState('ALL');
-  const [logs, setLogs] = useState(loadAttendance);
-  const [leaves, setLeaves] = useState(loadLeaves);
+  const [logs, setLogs] = useState([]);
+  const [leaves, setLeaves] = useState([]);
+  const [trackingStart, setTrackingStart] = useState(today);
+  const [loadingAttendance, setLoadingAttendance] = useState(true);
+  const [attendanceError, setAttendanceError] = useState('');
+  const [selectedPhotoId, setSelectedPhotoId] = useState(null);
 
-  const refresh = () => {
-    setLogs(loadAttendance());
-    setLeaves(loadLeaves());
-    toast.info('Attendance Synced', 'Punch logs reloaded.');
-  };
+  const refresh = useCallback(async () => {
+    if (!currentUser?.email) {
+      setAttendanceError('The HR account is missing its email address.');
+      setLoadingAttendance(false);
+      return;
+    }
+
+    setLoadingAttendance(true);
+    try {
+      const [attendance, companyLeaves] = await Promise.all([
+        fetchCompanyAttendance(currentUser.email, selectedDate),
+        fetchHrLeaves(currentUser.email),
+      ]);
+      setLogs(attendance.records);
+      setTrackingStart(attendance.trackingStart || today);
+      setLeaves(companyLeaves);
+      setAttendanceError('');
+    } catch (err) {
+      setAttendanceError(err.message || 'Could not load company attendance from the database.');
+    } finally {
+      setLoadingAttendance(false);
+    }
+  }, [currentUser?.email, selectedDate, today]);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
 
   const dateLogs = useMemo(() => {
     const real = logs
-      .filter((l) => l.date === selectedDate && l.userId !== me)
+      .filter((l) => l.date === selectedDate && String(l.userId).toLowerCase() !== String(me).toLowerCase())
       .map((l) => {
         const verified = l.status === 'PRESENT' || l.status === 'CORRECTED_PRESENT';
-        return !verified && isOnApprovedLeave(leaves, l.userId, selectedDate)
-          ? { ...l, status: 'ON_LEAVE', statusCategory: 'APPROVED LEAVE' }
-          : l;
+        const user = users.find((item) => String(item.email || item.id).toLowerCase() === String(l.userId).toLowerCase());
+        return {
+          ...l,
+          department: l.department || user?.title || user?.department || '',
+          ...(!verified && isOnApprovedLeave(leaves, l.userId, selectedDate)
+            ? { status: 'ON_LEAVE', statusCategory: 'APPROVED LEAVE' }
+            : {}),
+        };
       });
-    const seen = new Set(real.map((l) => l.userId));
+    const seen = new Set(real.map((l) => String(l.userId).toLowerCase()));
     const synth = [];
-    const trackingStart = attendanceTrackingStart(logs, today);
     if (selectedDate >= trackingStart && selectedDate <= today && isWeekday(selectedDate)) {
       users
-        .filter((u) => u.isActive !== false && PUNCH_DUTY_ROLES.includes(u.role) && u.id !== me && !seen.has(u.id))
+        .filter(
+          (u) =>
+            u.isActive !== false &&
+            PUNCH_DUTY_ROLES.includes(u.role) &&
+            String(u.email || u.id).toLowerCase() !== String(me).toLowerCase() &&
+            !seen.has(String(u.email || u.id).toLowerCase())
+        )
         .forEach((u) => {
-          const onLeave = isOnApprovedLeave(leaves, u.id, selectedDate);
+          const userId = u.email || u.id;
+          const onLeave = isOnApprovedLeave(leaves, userId, selectedDate);
           synth.push({
-            id: `SYNTH-${u.id}-${selectedDate}`,
-            userId: u.id,
+            id: `SYNTH-${userId}-${selectedDate}`,
+            userId,
             userName: u.name,
             department: u.title || '',
             date: selectedDate,
@@ -61,7 +95,7 @@ const CompanyAttendancePage = () => {
         });
     }
     return [...real, ...synth];
-  }, [logs, users, leaves, selectedDate, today, me]);
+  }, [logs, users, leaves, selectedDate, today, me, trackingStart]);
 
   const lists = useMemo(
     () => ({
@@ -94,20 +128,7 @@ const CompanyAttendancePage = () => {
       eyebrow="Human Resources"
       title="Company-Wide Attendance Log"
       actions={
-        <>
-          <IconButton icon="refresh" label="Reload punch logs" onClick={refresh} />
-          <Button
-            icon="checkmark"
-            onClick={() =>
-              toast.success(
-                'Audit Day Log Verified',
-                `All attendance punch records for ${selectedDate} have been validated against the geofence perimeter.`
-              )
-            }
-          >
-            Audit Day Log
-          </Button>
-        </>
+        <IconButton icon="refresh" label="Reload punch logs" onClick={refresh} />
       }
     >
       <DateStepper value={selectedDate} onChange={setSelectedDate} label="Filter company attendance by date" />
@@ -119,8 +140,9 @@ const CompanyAttendancePage = () => {
       </ChipGroup>
 
       {Boolean(error) && <Alert tone="danger" title="Could not load the company roster">{error}</Alert>}
+      {Boolean(attendanceError) && <Alert tone="danger" title="Could not load company attendance">{attendanceError}</Alert>}
 
-      {loading ? (
+      {loading || loadingAttendance ? (
         <Loader label="Loading attendance…" />
       ) : sections.length === 0 ? (
         <EmptyState icon="time" title="No records" message={`No attendance punches recorded for ${displayDate}.`} />
@@ -158,6 +180,11 @@ const CompanyAttendancePage = () => {
                         : 'Manual Log'}
                     </span>
                   </div>
+                  {item.checkInPhotoId && (
+                    <button className="btn btn-outline btn-xs mt-8" type="button" onClick={() => setSelectedPhotoId(item.checkInPhotoId)}>
+                      View Check-in Photo
+                    </button>
+                  )}
                   {Boolean(item.correctionNote) && <p className="note-box tone-warning">Override: {item.correctionNote}</p>}
                   {Boolean(item.absenceReason) && <p className="note-box tone-danger">Reason: {item.absenceReason}</p>}
                 </li>
@@ -168,9 +195,17 @@ const CompanyAttendancePage = () => {
       )}
 
       <p className="footer-note">
-        <Icon name="checkmark" size={14} /> Total Displayed: {dateLogs.length} Records • Punch logs are stored on this
-        browser, as in the mobile app.
+        <Icon name="checkmark" size={14} /> Total Displayed: {dateLogs.length} Records • Attendance is synced with the company database.
       </p>
+      <Modal open={Boolean(selectedPhotoId)} title="Attendance Check-in Photo" onClose={() => setSelectedPhotoId(null)} width={760}>
+        {selectedPhotoId && (
+          <img
+            src={getAttendancePhotoUri(selectedPhotoId, currentUser?.email || '')}
+            alt="Employee check-in"
+            style={{ display: 'block', maxWidth: '100%', maxHeight: '70vh', margin: '0 auto' }}
+          />
+        )}
+      </Modal>
     </Page>
   );
 };

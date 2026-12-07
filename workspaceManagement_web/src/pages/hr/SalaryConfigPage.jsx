@@ -1,9 +1,10 @@
-import { useEffect, useReducer, useState } from 'react';
+import { useCallback, useEffect, useReducer, useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
 import useCompanyUsers from '../../hooks/useCompanyUsers';
-import { loadSalaryConfig, updateCompanySalaryConfig, updateEmployeeSalaryOverride } from '../../services/local/salaryStore';
+import { fetchSalaryConfig, saveCompanySalaryConfig, saveEmployeeSalaryOverride } from '../../services/salaryApi';
 import { isValidNumber } from '../../utils/validation';
 import { Page } from '../../components/layout/AppShell';
-import { Alert, Button, Card, EmptyState, Icon, Input, Segmented, useToast } from '../../components/ui';
+import { Alert, Button, Card, EmptyState, Icon, IconButton, Input, Loader, Segmented, useToast } from '../../components/ui';
 
 // Web port of SalaryConfigScreen: company-wide salary policy or a
 // per-employee override, with the daily pro-rata rate derived live (same
@@ -33,13 +34,40 @@ const salaryReducer = (state, action) => {
 };
 
 const SalaryConfigPage = () => {
+  const { currentUser } = useAuth();
   const toast = useToast();
-  const { users } = useCompanyUsers();
-  const [salaryConfig, setSalaryConfig] = useState(loadSalaryConfig);
+  const { users, loading: usersLoading, error: usersError } = useCompanyUsers();
+  const [salaryConfig, setSalaryConfig] = useState({ companyWide: {}, overrides: {} });
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [saving, setSaving] = useState(false);
   const { companyWide, overrides } = salaryConfig;
   const [activeScope, setActiveScope] = useState('COMPANY');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [state, dispatch] = useReducer(salaryReducer, companyWide, (cfg) => salaryReducer(null, { type: 'LOAD_CONFIG', payload: cfg }));
+
+  const reload = useCallback(async () => {
+    if (!currentUser?.email) {
+      setLoading(false);
+      setLoadError('The HR account is missing its email address.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const config = await fetchSalaryConfig(currentUser.email);
+      setSalaryConfig(config);
+      dispatch({ type: 'LOAD_CONFIG', payload: config.companyWide || {} });
+      setLoadError('');
+    } catch (err) {
+      setLoadError(err.message || 'Could not load salary configuration from the database.');
+    } finally {
+      setLoading(false);
+    }
+  }, [currentUser?.email]);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
 
   const eligible = users.filter((u) => u.role === 'EMPLOYEE' || u.role === 'MANAGER');
   const selectedEmployee = eligible.find((u) => u.id === selectedEmployeeId) || eligible[0];
@@ -69,7 +97,7 @@ const SalaryConfigPage = () => {
 
   const setField = (field) => (e) => dispatch({ type: 'SET_FIELD', field, value: e.target.value });
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
     if (!isValid) {
       toast.error('Invalid Input', 'Please enter valid numbers for all salary parameters.');
@@ -80,19 +108,51 @@ const SalaryConfigPage = () => {
       workingDaysPerPeriod: parseInt(state.expectedWorkingDays, 10),
       deductionPerAbsentDay: parseInt(state.deductionPerAbsentDay, 10),
     };
-    if (activeScope === 'COMPANY') {
-      setSalaryConfig(updateCompanySalaryConfig(payload));
-      toast.success('Saved', 'Company-wide default salary policies updated.');
-    } else if (selectedEmployee) {
-      setSalaryConfig(updateEmployeeSalaryOverride({ userId: selectedEmployee.id, config: payload }));
-      toast.success('Saved', `Employee custom salary override updated for ${selectedEmployee.name}.`);
-    } else {
+    if (activeScope === 'OVERRIDE' && !selectedEmployee) {
       toast.error('No Employee Selected', 'Select an employee before saving an override.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const next = activeScope === 'COMPANY'
+        ? await saveCompanySalaryConfig(currentUser.email, payload)
+        : await saveEmployeeSalaryOverride({
+            hrEmail: currentUser.email,
+            userEmail: selectedEmployee.email || selectedEmployee.id,
+            config: payload,
+          });
+      setSalaryConfig(next);
+      const savedConfig = activeScope === 'COMPANY'
+        ? next.companyWide
+        : next.overrides[selectedEmployee.email || selectedEmployee.id] || payload;
+      dispatch({ type: 'LOAD_CONFIG', payload: savedConfig });
+      toast.success(
+        'Saved',
+        activeScope === 'COMPANY'
+          ? 'Company-wide default salary policies updated.'
+          : `Employee custom salary override updated for ${selectedEmployee.name}.`
+      );
+    } catch (err) {
+      toast.error('Save Failed', err.message || 'Could not save salary configuration.');
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
-    <Page eyebrow="Policy & Compensation Control" title="HR Salary & Custom Deduction" back="/hr/payroll">
+    <Page
+      eyebrow="Policy & Compensation Control"
+      title="HR Salary & Custom Deduction"
+      back="/hr/payroll"
+      actions={<IconButton icon="refresh" label="Reload salary configuration" onClick={reload} />}
+    >
+      {Boolean(loadError) && <Alert tone="danger" title="Could not load salary configuration">{loadError}</Alert>}
+      {Boolean(usersError) && <Alert tone="danger" title="Company roster unavailable">{usersError}</Alert>}
+      {loading || usersLoading ? (
+        <Loader label="Loading salary configuration…" />
+      ) : (
+        <>
       <div className="mb-12">
         <Segmented
           value={activeScope}
@@ -169,11 +229,13 @@ const SalaryConfigPage = () => {
           <Alert tone="danger">Please enter valid numeric values for all fields</Alert>
         )}
         <div className="form-actions">
-          <Button type="submit" size="lg" icon="checkmark">
+          <Button type="submit" size="lg" icon="checkmark" loading={saving} disabled={Boolean(loadError)}>
             Save Salary Configuration
           </Button>
         </div>
       </form>
+        </>
+      )}
     </Page>
   );
 };
