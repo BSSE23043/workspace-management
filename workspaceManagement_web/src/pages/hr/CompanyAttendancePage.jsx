@@ -152,7 +152,7 @@ const CompanyAttendancePage = () => {
             <h3 className={`dir-section-title tone-text-${s.tone}`}>
               {s.title} ({s.data.length})
             </h3>
-            <ul className="log-grid">
+            <ul className="log-grid hr-attendance-grid">
               {s.data.map((item) => (
                 <li key={item.id} className="log-card">
                   <div className="log-top">

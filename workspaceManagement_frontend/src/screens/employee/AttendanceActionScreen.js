@@ -437,7 +437,7 @@ const initialGPSState = {
 export const AttendanceActionScreen = ({ navigation }) => {
   const { currentUser } = useAuth();
   const { getRolePalette } = useTheme();
-  const palette = getRolePalette('EMPLOYEE');
+  const palette = getRolePalette(currentUser?.role || 'EMPLOYEE');
 
   // useReducer hook for GPS telemetry
   const [gpsState, dispatch] = useReducer(gpsReducer, initialGPSState);

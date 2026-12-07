@@ -199,7 +199,7 @@ const SalaryConfigPage = () => {
       )}
 
       <form onSubmit={handleSave} noValidate>
-        <div className="grid-2 align-start">
+        <div className="grid-2 hr-config-grid">
           <Card title="Base Earning & Pro-Rata Parameters">
             <Input label="Base Monthly Salary (PKR)" value={state.baseSalary} onChange={setField('baseSalary')} inputMode="numeric" placeholder="150000" />
             <Input

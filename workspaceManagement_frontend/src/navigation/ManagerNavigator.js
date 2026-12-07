@@ -6,6 +6,7 @@ import Icon from '../components/common/Icon';
 
 // Screens
 import ManagerDashboardScreen from '../screens/manager/ManagerDashboardScreen';
+import AttendanceActionScreen from '../screens/employee/AttendanceActionScreen';
 import TeamAttendanceScreen from '../screens/manager/TeamAttendanceScreen';
 import TaskManagementScreen from '../screens/manager/TaskManagementScreen';
 import RequirementCoordinationScreen from '../screens/manager/RequirementCoordinationScreen';
@@ -57,6 +58,7 @@ export const ManagerNavigator = () => {
       <Stack.Screen name="ManagerTabs" component={ManagerTabs} />
       <Stack.Screen name="TaskDetail" component={TaskDetailScreen} />
       <Stack.Screen name="RequirementCoordination" component={RequirementCoordinationScreen} />
+      <Stack.Screen name="ManagerAttendance" component={AttendanceActionScreen} />
       <Stack.Screen name="ManagerProfile" component={ManagerProfileScreen} />
     </Stack.Navigator>
   );

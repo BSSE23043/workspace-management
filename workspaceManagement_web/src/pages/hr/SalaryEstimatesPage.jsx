@@ -9,7 +9,7 @@ import { elapsedWorkdaysInMonth, getUnexcusedAbsentDays } from '../../utils/atte
 import { calculateSalaryEstimate, formatCurrency } from '../../utils/salaryCalculator';
 import { monthLabel as toMonthLabel, todayStr } from '../../utils/dates';
 import { Page } from '../../components/layout/AppShell';
-import { Alert, Badge, Button, Card, EmptyState, Icon, IconButton, Loader, SectionTitle, useToast } from '../../components/ui';
+import { Alert, Badge, Button, Card, EmptyState, Icon, IconButton, Loader, useToast } from '../../components/ui';
 
 // Web port of SalaryEstimatesScreen: month-to-date payroll estimate per
 // employee (Formula 4.2 in utils/salaryCalculator) with a featured audit card.
@@ -159,7 +159,7 @@ const SalaryEstimatesPage = () => {
           message="Ask your Company Admin to create employee accounts to run payroll."
         />
       ) : (
-        <div className="split">
+        <div className="split hr-payroll-grid">
           <Card className="audit-card">
             <Badge tone="primary">FEATURED AUDIT • {monthLabel.toUpperCase()}</Badge>
             <h2 className="org-name mt-8">{selectedUser.name}</h2>
@@ -196,9 +196,12 @@ const SalaryEstimatesPage = () => {
             </div>
           </Card>
 
-          <div>
-            <SectionTitle>Team Queue (Click to Audit Employee)</SectionTitle>
-            <ul className="queue-list">
+          <Card
+            className="hr-payroll-queue-card"
+            title="Team Queue"
+            subtitle="Select an employee to review their estimate."
+          >
+            <ul className="queue-list hr-payroll-queue">
               {teamMembers.map((u) => {
                 const payout = breakdownFor(u);
                 return (
@@ -224,7 +227,7 @@ const SalaryEstimatesPage = () => {
                 );
               })}
             </ul>
-          </div>
+          </Card>
         </div>
       )}
     </Page>

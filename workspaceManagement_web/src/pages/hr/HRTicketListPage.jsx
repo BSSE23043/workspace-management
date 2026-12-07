@@ -63,7 +63,7 @@ const HRTicketListPage = () => {
       ) : filtered.length === 0 ? (
         <EmptyState icon="ticket" title="No tickets" message="No tickets found for this filter." />
       ) : (
-        <ul className="log-grid">
+        <ul className="log-grid hr-ticket-grid">
           {filtered.map((t) => (
             <li key={t.id}>
               <Link to={`/hr/tickets/${encodeURIComponent(t.id)}`} className="ticket-card">

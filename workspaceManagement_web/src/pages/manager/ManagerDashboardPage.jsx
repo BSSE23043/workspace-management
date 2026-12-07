@@ -11,6 +11,7 @@ import { Alert, Button, Card, Icon, IconButton, Loader, SectionTitle, StatCard, 
 // Web port of ManagerDashboardScreen: dual-deadline conflict alert, team KPIs,
 // management shortcuts and recent team tasks (tasks from MySQL).
 const CONTROLS = [
+  { to: '/manager/attendance', icon: 'location', title: 'My Attendance', sub: 'Mark your own check-in and check-out with GPS and photo verification' },
   { to: '/manager/team', icon: 'people', title: 'Assigned Team Attendance', sub: 'Filter direct reports & daily presence audit' },
   { to: '/manager/tasks', icon: 'time', title: 'Team Task Board & Dual Deadlines', sub: 'Create tasks, resolve slack & audit progress' },
   { to: '/manager/requirements', icon: 'flag', title: 'Client Requirement Sync', sub: 'Create requirements, manage milestones & broadcasts' },
