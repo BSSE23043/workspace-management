@@ -148,13 +148,15 @@ const HRDashboardPage = () => {
       {Boolean(loadError) && <Alert tone="danger" title="HR data unavailable">{loadError}</Alert>}
       {Boolean(usersError) && <Alert tone="danger" title="Company roster unavailable">{usersError}</Alert>}
       <SectionTitle>Today&apos;s Attendance Overview</SectionTitle>
-      <StatGrid>
-        <StatCard label="Checked-In" value={pad(kpis.checkedIn)} icon="checkmark" tone="success" />
-        <StatCard label="Absents" value={pad(kpis.absents)} icon="close" tone="danger" />
-        <StatCard label="Approved Leave" value={pad(kpis.approvedLeave)} icon="calendar" tone="info" />
-      </StatGrid>
+      <div className="hr-dashboard-stats">
+        <StatGrid>
+          <StatCard label="Checked-In" value={pad(kpis.checkedIn)} icon="checkmark" tone="success" />
+          <StatCard label="Absents" value={pad(kpis.absents)} icon="close" tone="danger" />
+          <StatCard label="Approved Leave" value={pad(kpis.approvedLeave)} icon="calendar" tone="info" />
+        </StatGrid>
+      </div>
 
-      <div className="grid-2 align-start">
+      <div className="hr-dashboard-grid">
         <Card
           title="Employee Leave Requests"
           action={<Badge tone={pendingCount > 0 ? 'warning' : 'neutral'}>{pendingCount} Pending</Badge>}
@@ -189,7 +191,7 @@ const HRDashboardPage = () => {
           )}
         </Card>
 
-        <div className="stack">
+        <div className="hr-dashboard-side">
           <Card title="HR Support Tickets" action={<Badge tone="primary">{openTickets} Open</Badge>}>
             <p className="text-secondary mb-12">
               {openTickets} Active Inquiries • {pendingCount} Leave Requests Pending Review

@@ -27,7 +27,7 @@ const HRProfilePage = () => {
         </div>
         <div>
           <SectionTitle>Operational Scope &amp; Privileges</SectionTitle>
-          <div className="scope-grid">
+          <div className="scope-grid hr-scope-grid">
             {SCOPES.map((s) => (
               <div key={s.title} className="scope-card">
                 <Icon name={s.icon} size={18} />

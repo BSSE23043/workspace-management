@@ -127,7 +127,7 @@ const HRTicketDetailPage = () => {
   return (
     <Page eyebrow="HR Ticket" title={`Ticket #${ticket.id}`} back="/hr/tickets" actions={<IconButton icon="refresh" label="Reload ticket" onClick={reload} />}>
       {loadError && <Alert tone="danger" title="Could not refresh ticket">{loadError}</Alert>}
-      <div className="grid-2 align-start">
+      <div className="grid-2 hr-ticket-detail-grid">
         <div className="stack">
           <Card>
             <div className="log-top">

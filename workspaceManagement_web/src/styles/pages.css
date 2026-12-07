@@ -288,3 +288,46 @@
 
 /* ---------- Client portal ---------- */
 .milestone-list.is-readonly li { justify-content: flex-start; font-size: 14px; }
+
+/* ---------- HR: consistent card layouts ---------- */
+.hr-dashboard-stats .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.hr-dashboard-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 18px; }
+.hr-dashboard-grid > .card { height: 100%; margin: 0; }
+.hr-dashboard-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.hr-dashboard-side > .card { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 172px; margin: 0; }
+.hr-dashboard-side > .card > a { display: block; margin-top: auto; }
+
+.grid-2.hr-ticket-detail-grid,
+.grid-2.hr-config-grid,
+.split.hr-payroll-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 18px; }
+.hr-ticket-detail-grid > .stack { height: 100%; gap: 16px; }
+.hr-ticket-detail-grid > .stack > .card,
+.hr-ticket-detail-grid > .card,
+.hr-config-grid > .card,
+.hr-payroll-grid > .card { height: 100%; margin: 0; }
+
+.hr-payroll-queue-card { display: flex; flex-direction: column; min-height: 0; }
+.hr-payroll-queue { max-height: min(65vh, 640px); overflow-y: auto; padding-right: 4px; }
+
+.hr-attendance-grid,
+.hr-ticket-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: stretch; }
+.hr-ticket-grid > li { min-width: 0; }
+.hr-ticket-grid .ticket-card { min-height: 168px; }
+
+.hr-scope-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.hr-scope-grid .scope-card { min-height: 112px; justify-content: center; padding: 16px; }
+
+@media (max-width: 900px) {
+  .hr-dashboard-grid,
+  .grid-2.hr-ticket-detail-grid,
+  .grid-2.hr-config-grid,
+  .split.hr-payroll-grid { grid-template-columns: 1fr; }
+  .hr-dashboard-side > .card { flex: initial; }
+  .hr-ticket-detail-grid > .stack { height: auto; }
+  .hr-payroll-queue { max-height: min(55vh, 520px); }
+}
+
+@media (max-width: 640px) {
+  .hr-dashboard-stats .stat-grid { grid-template-columns: 1fr; gap: 12px; }
+  .hr-scope-grid { grid-template-columns: 1fr; gap: 12px; }
+}
