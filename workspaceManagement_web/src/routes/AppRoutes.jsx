@@ -71,7 +71,6 @@ const AppRoutes = () => (
     {/* MANAGER — ManagerNavigator */}
     <Route path="/manager" element={<RequireRole role="MANAGER" />}>
       <Route index element={<ManagerDashboardPage />} />
-      <Route path="attendance" element={<AttendancePage backPath="/manager" />} />
       <Route path="team" element={<TeamAttendancePage />} />
       <Route path="tasks" element={<TaskManagementPage />} />
       <Route path="tasks/:taskId" element={<TaskDetailPage />} />

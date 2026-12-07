@@ -38,7 +38,6 @@ export const NAV_BY_ROLE = {
     portal: 'Manager Portal',
     items: [
       { to: '/manager', label: 'Dashboard', icon: 'grid', end: true },
-      { to: '/manager/attendance', label: 'My Attendance', icon: 'location' },
       { to: '/manager/team', label: 'Team & Leave', icon: 'people' },
       { to: '/manager/tasks', label: 'Tasks', icon: 'briefcase' },
       { to: '/manager/requirements', label: 'Requirements', icon: 'flag' },

@@ -39,6 +39,5 @@ export const canEditUserAccounts = (role) => role === ROLES.ADMIN;
 export const canEditOwnProfileFields = (role) => role === ROLES.ADMIN;
 export const canCreateRequirements = (role) => role === ROLES.MANAGER || role === ROLES.ADMIN;
 export const canCreateTasks = (role) => role === ROLES.MANAGER || role === ROLES.ADMIN;
-export const canOverrideAttendance = (role) => role === ROLES.HR || role === ROLES.ADMIN;
 export const canApproveLeaves = (role) => role === ROLES.MANAGER || role === ROLES.ADMIN;
 export const canConfigureSalary = (role) => role === ROLES.HR || role === ROLES.ADMIN;

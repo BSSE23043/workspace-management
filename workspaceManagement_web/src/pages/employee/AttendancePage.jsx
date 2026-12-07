@@ -97,7 +97,7 @@ const prepareAttendancePhoto = (capturedPhoto) =>
     image.src = sourceUrl;
   });
 
-const AttendancePage = ({ backPath = '/employee' }) => {
+const AttendancePage = () => {
   const { currentUser } = useAuth();
   const { feedback, showFeedback } = useInlineFeedback();
   const email = currentUser?.email;
@@ -433,14 +433,14 @@ const AttendancePage = ({ backPath = '/employee' }) => {
 
   if (loading && !status) {
     return (
-      <Page eyebrow="GPS Haversine Telemetry" title="Check-In & Check-Out" back={backPath}>
+      <Page eyebrow="GPS Haversine Telemetry" title="Check-In & Check-Out" back="/employee">
         <Loader label="Syncing attendance…" />
       </Page>
     );
   }
 
   return (
-    <Page eyebrow="GPS Haversine Telemetry" title="Check-In & Check-Out" back={backPath}>
+    <Page eyebrow="GPS Haversine Telemetry" title="Check-In & Check-Out" back="/employee">
       <InlineFeedback feedback={feedback} />
       {Boolean(statusError) && (
         <Alert tone="danger" title="Attendance unavailable" action={<Button size="sm" variant="outline" icon="refresh" onClick={loadStatus}>Retry</Button>}>
