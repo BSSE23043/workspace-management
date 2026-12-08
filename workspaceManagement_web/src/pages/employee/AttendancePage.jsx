@@ -16,11 +16,12 @@ import {
   Chip,
   ChipGroup,
   Icon,
+  InlineFeedback,
   Input,
   Loader,
   Modal,
   SectionTitle,
-  useToast,
+  useInlineFeedback,
 } from '../../components/ui';
 
 // Web port of AttendanceActionScreen. The company geofence, shift window and
@@ -96,9 +97,9 @@ const prepareAttendancePhoto = (capturedPhoto) =>
     image.src = sourceUrl;
   });
 
-const AttendancePage = ({ backPath = '/employee' }) => {
+const AttendancePage = () => {
   const { currentUser } = useAuth();
-  const toast = useToast();
+  const { feedback, showFeedback } = useInlineFeedback();
   const email = currentUser?.email;
   const cameraVideoRef = useRef(null);
   const cameraStreamRef = useRef(null);
@@ -197,7 +198,7 @@ const AttendancePage = ({ backPath = '/employee' }) => {
 
   const locateDevice = () => {
     if (!navigator.geolocation) {
-      toast.error('GPS Unavailable', 'This browser does not support location access.');
+      showFeedback('danger', 'GPS Unavailable', 'This browser does not support location access.');
       return;
     }
     setMode('DEVICE');
@@ -211,7 +212,7 @@ const AttendancePage = ({ backPath = '/employee' }) => {
       },
       (err) => {
         setLocating(false);
-        toast.error('Location Not Available', err.message || 'Allow location access in your browser and try again.');
+        showFeedback('danger', 'Location Not Available', err.message || 'Allow location access in your browser and try again.');
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
@@ -219,11 +220,12 @@ const AttendancePage = ({ backPath = '/employee' }) => {
 
   const handlePunch = async () => {
     if (!userPos) {
-      toast.error('No Location', 'Pick a location source first.');
+      showFeedback('danger', 'No Location', 'Pick a location source first.');
       return;
     }
     if (!isInside) {
-      toast.error(
+      showFeedback(
+        'danger',
         'Punch Blocked (Out of Bounds)',
         `Your distance is ${distance}m, exceeding the ${radius}m company geofence. Check-in/out is disabled.`
       );
@@ -235,7 +237,7 @@ const AttendancePage = ({ backPath = '/employee' }) => {
       return;
     }
     if (!photo?.photoBase64) {
-      toast.error('Check-In Photo Required', 'Take a photo before checking in.');
+      showFeedback('danger', 'Check-In Photo Required', 'Take a photo before checking in.');
       return;
     }
     setSelfieStep('preview');
@@ -243,7 +245,7 @@ const AttendancePage = ({ backPath = '/employee' }) => {
 
   const applyManualLocation = () => {
     if (!manualLat.trim() || !manualLng.trim()) {
-      toast.error('Invalid Location', 'Enter both latitude and longitude.');
+      showFeedback('danger', 'Invalid Location', 'Enter both latitude and longitude.');
       return;
     }
     const lat = Number(manualLat);
@@ -256,7 +258,7 @@ const AttendancePage = ({ backPath = '/employee' }) => {
       lng < -180 ||
       lng > 180
     ) {
-      toast.error('Invalid Location', 'Enter a latitude from -90 to 90 and a longitude from -180 to 180.');
+      showFeedback('danger', 'Invalid Location', 'Enter a latitude from -90 to 90 and a longitude from -180 to 180.');
       return;
     }
     setManualPos({ lat, lng });
@@ -384,11 +386,11 @@ const AttendancePage = ({ backPath = '/employee' }) => {
 
   const handleMarkAttendance = async () => {
     if (!email) {
-      toast.error('Attendance Unavailable', 'Your account is missing an email address.');
+      showFeedback('danger', 'Attendance Unavailable', 'Your account is missing an email address.');
       return;
     }
     if (!photo || !userPos || !isInside) {
-      toast.error('Location or Photo Required', 'Confirm an in-range location and capture the required attendance photo.');
+      showFeedback('danger', 'Location or Photo Required', 'Confirm an in-range location and capture the required attendance photo.');
       return;
     }
 
@@ -410,14 +412,15 @@ const AttendancePage = ({ backPath = '/employee' }) => {
       setStatus(updatedStatus);
       setSelfieStep('none');
       setPhoto(null);
-      toast.success(
+      showFeedback(
+        'success',
         isCheckedIn ? 'Check-Out Confirmed' : 'Check-In Confirmed',
         isCheckedIn
           ? 'You have successfully punched out with selfie verification.'
           : `You have successfully punched in with photo verification within the ${radius}m geofence.`
       );
     } catch (err) {
-      toast.error(isCheckedIn ? 'Check-Out Failed' : 'Check-In Failed', err.message || 'Unable to record attendance right now.');
+      showFeedback('danger', isCheckedIn ? 'Check-Out Failed' : 'Check-In Failed', err.message || 'Unable to record attendance right now.');
     } finally {
       setPunching(false);
     }
@@ -430,14 +433,15 @@ const AttendancePage = ({ backPath = '/employee' }) => {
 
   if (loading && !status) {
     return (
-      <Page eyebrow="GPS Haversine Telemetry" title="Check-In & Check-Out" back={backPath}>
+      <Page eyebrow="GPS Haversine Telemetry" title="Check-In & Check-Out" back="/employee">
         <Loader label="Syncing attendance…" />
       </Page>
     );
   }
 
   return (
-    <Page eyebrow="GPS Haversine Telemetry" title="Check-In & Check-Out" back={backPath}>
+    <Page eyebrow="GPS Haversine Telemetry" title="Check-In & Check-Out" back="/employee">
+      <InlineFeedback feedback={feedback} />
       {Boolean(statusError) && (
         <Alert tone="danger" title="Attendance unavailable" action={<Button size="sm" variant="outline" icon="refresh" onClick={loadStatus}>Retry</Button>}>
           {statusError}

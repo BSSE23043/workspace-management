@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { fetchCompanyUsers, toggleCompanyUserStatus } from '../../services/adminApi';
 import { ROLE_THEMES } from '../../theme/roles';
 import { Page } from '../../components/layout/AppShell';
-import { Alert, Avatar, Button, Chip, ChipGroup, EmptyState, Icon, IconButton, Loader, useToast } from '../../components/ui';
+import { Alert, Avatar, Button, Chip, ChipGroup, EmptyState, Icon, IconButton, InlineFeedback, Loader, useInlineFeedback } from '../../components/ui';
 
 // Web port of EmployeeDirectoryScreen: search, role filter chips with counts,
 // A-Z sort, users grouped by role (SectionList → sections) and an inline
@@ -19,7 +19,8 @@ const ROLE_FILTERS = [
 
 const EmployeeDirectoryPage = () => {
   const { currentUser, avatarFor } = useAuth();
-  const toast = useToast();
+  const location = useLocation();
+  const { feedback, showFeedback } = useInlineFeedback();
   const navigate = useNavigate();
   const companyId = currentUser?.companyId;
 
@@ -31,6 +32,13 @@ const EmployeeDirectoryPage = () => {
   const [selectedRole, setSelectedRole] = useState('ALL');
   const [sortAsc, setSortAsc] = useState(true);
   const [toggling, setToggling] = useState('');
+
+  useEffect(() => {
+    if (location.state?.feedback) {
+      showFeedback(location.state.feedback.tone, location.state.feedback.title, location.state.feedback.message);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.pathname, location.state, navigate, showFeedback]);
 
   const loadUsers = useCallback(async () => {
     if (!companyId) return;
@@ -59,9 +67,9 @@ const EmployeeDirectoryPage = () => {
     try {
       const updated = await toggleCompanyUserStatus(user.email, nextStatus);
       setUsers((prev) => prev.map((u) => (u.email === user.email ? { ...u, ...updated } : u)));
-      toast.info(nextStatus ? 'Account Activated' : 'Account Deactivated', `${user.name} ${nextStatus ? 'can log in again' : 'can no longer log in'}.`);
+      showFeedback('info', nextStatus ? 'Account Activated' : 'Account Deactivated', `${user.name} ${nextStatus ? 'can log in again' : 'can no longer log in'}.`);
     } catch (err) {
-      toast.error('Status Not Changed', err.message);
+      showFeedback('danger', 'Status Not Changed', err.message);
     } finally {
       setToggling('');
     }
@@ -99,6 +107,7 @@ const EmployeeDirectoryPage = () => {
         </>
       }
     >
+      <InlineFeedback feedback={feedback} />
       <div className="search-box">
         <Icon name="search" size={16} />
         <input

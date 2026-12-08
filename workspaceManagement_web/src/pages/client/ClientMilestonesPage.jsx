@@ -5,7 +5,7 @@ import { submitClarificationReply } from '../../services/requirementApi';
 import { formatDate } from '../../utils/dates';
 import { timeAgo } from '../../utils/timeAgo';
 import { Page } from '../../components/layout/AppShell';
-import { Alert, Button, Card, Chip, ChipGroup, EmptyState, Icon, Loader, ProgressBar, SectionTitle, StatusBadge, useToast } from '../../components/ui';
+import { Alert, Button, Card, Chip, ChipGroup, EmptyState, Icon, InlineFeedback, Loader, ProgressBar, SectionTitle, StatusBadge, useInlineFeedback } from '../../components/ui';
 import useClientRequirements from './useClientRequirements';
 
 // Web port of MyRequirementsScreen: filter tabs, the featured requirement
@@ -19,7 +19,7 @@ const FILTERS = [
 
 const ClientMilestonesPage = () => {
   const { currentUser } = useAuth();
-  const toast = useToast();
+  const { feedback, showFeedback } = useInlineFeedback();
   const [params, setParams] = useSearchParams();
   const { requirements, setRequirements, loading, error, reload } = useClientRequirements();
   const [filter, setFilter] = useState('ALL');
@@ -52,9 +52,9 @@ const ClientMilestonesPage = () => {
       if (updated?.id) setRequirements((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
       else await reload();
       setReply('');
-      toast.success('Clarification Sent', 'Your reply has been dispatched to the engineering manager.');
+      showFeedback('success', 'Clarification Sent', 'Your reply has been dispatched to the engineering manager.');
     } catch (err) {
-      toast.error('Reply Not Sent', err.message || 'Could not send your reply. Please try again.');
+      showFeedback('danger', 'Reply Not Sent', err.message || 'Could not send your reply. Please try again.');
     } finally {
       setSending(false);
     }
@@ -62,6 +62,7 @@ const ClientMilestonesPage = () => {
 
   return (
     <Page eyebrow="Client Portal" title="Requirements & Milestones" subtitle={`${currentUser?.name || 'Client'} Deliverables`}>
+      <InlineFeedback feedback={feedback} />
       {Boolean(error) && <Alert tone="danger" title="Could not load requirements">{error}</Alert>}
       <ChipGroup className="mb-12">
         {FILTERS.map((f) => (

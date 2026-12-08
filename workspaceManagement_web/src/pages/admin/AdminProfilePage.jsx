@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { Page } from '../../components/layout/AppShell';
 import { LogoutButton, PreferencesCard, ProfileHeader } from '../../components/profile/ProfileParts';
-import { Button, Card, Input, useToast } from '../../components/ui';
+import { Button, Card, InlineFeedback, Input, useInlineFeedback } from '../../components/ui';
 
 // Web port of AdminProfileScreen: the Company Admin can edit every personal
 // field (unlike other roles, whose details are locked).
 const AdminProfilePage = () => {
   const { currentUser, updateCurrentUser } = useAuth();
-  const toast = useToast();
+  const { feedback, showFeedback } = useInlineFeedback();
   const [name, setName] = useState(currentUser?.name || '');
   const [title, setTitle] = useState(currentUser?.title || '');
   const [phone, setPhone] = useState(currentUser?.phone || '');
@@ -18,18 +18,19 @@ const AdminProfilePage = () => {
   const handleSave = async (e) => {
     e.preventDefault();
     if (!name.trim()) {
-      toast.error('Error', 'Full Name cannot be empty.');
+      showFeedback('danger', 'Error', 'Full Name cannot be empty.');
       return;
     }
     setSaving(true);
     const res = await updateCurrentUser({ name: name.trim(), title: title.trim(), phone: phone.trim(), location: location.trim() });
     setSaving(false);
-    if (res.success) toast.success('Profile Saved', 'Administrator profile details updated.');
-    else toast.error('Error', res.error || 'Failed to update profile.');
+    if (res.success) showFeedback('success', 'Profile Saved', 'Administrator profile details updated.');
+    else showFeedback('danger', 'Error', res.error || 'Failed to update profile.');
   };
 
   return (
     <Page eyebrow="Company Admin Portal" title="Admin Profile & Account Settings" back="/admin">
+      <InlineFeedback feedback={feedback} />
       <div className="profile-layout">
         <div>
           <ProfileHeader

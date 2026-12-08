@@ -24,12 +24,13 @@ import {
   EmptyState,
   Icon,
   IconButton,
+  InlineFeedback,
   Input,
   Loader,
   ProgressBar,
   Select,
   TextArea,
-  useToast,
+  useInlineFeedback,
 } from '../../components/ui';
 
 // Web port of RequirementCoordinationScreen: requirements, milestones and
@@ -38,7 +39,7 @@ const LIFECYCLE_STATES = ['IN_PROGRESS', 'AWAITING_CLIENT', 'COMPLETED'];
 
 const RequirementCoordinationPage = () => {
   const { currentUser } = useAuth();
-  const toast = useToast();
+  const { feedback, showFeedback } = useInlineFeedback();
   const { users, loading: usersLoading, error: usersError } = useCompanyUsers();
   const clients = useMemo(() => users.filter((u) => u.role === 'CLIENT'), [users]);
 
@@ -87,10 +88,10 @@ const RequirementCoordinationPage = () => {
       const list = await operation();
       setRequirements(list);
       setLoadError('');
-      if (successTitle) toast.success(successTitle, successMessage);
+      if (successTitle) showFeedback('success', successTitle, successMessage);
       return list;
     } catch (err) {
-      toast.error('Requirement Database Error', err.message || 'The change could not be saved.');
+      showFeedback('danger', 'Requirement Database Error', err.message || 'The change could not be saved.');
       return null;
     } finally {
       setBusy(false);
@@ -100,8 +101,8 @@ const RequirementCoordinationPage = () => {
   const handleCreate = async (e) => {
     e.preventDefault();
     const client = clients.find((c) => c.email === newClientEmail);
-    if (!newTitle.trim()) return toast.error('Validation Error', 'Requirement title is required.');
-    if (!client) return toast.error('Validation Error', 'Please choose a client organization from the dropdown.');
+    if (!newTitle.trim()) return showFeedback('danger', 'Validation Error', 'Requirement title is required.');
+    if (!client) return showFeedback('danger', 'Validation Error', 'Please choose a client organization from the dropdown.');
     const next = await runMutation(
       () => createManagerRequirement({
         authorEmail: currentUser?.email,
@@ -195,6 +196,7 @@ const RequirementCoordinationPage = () => {
         </>
       }
     >
+      <InlineFeedback feedback={feedback} />
       {Boolean(usersError) && <Alert tone="danger" title="Client roster unavailable">{usersError}</Alert>}
       {Boolean(loadError) && <Alert tone="danger" title="Could not load client requirements">{loadError}</Alert>}
       {showCreate && (

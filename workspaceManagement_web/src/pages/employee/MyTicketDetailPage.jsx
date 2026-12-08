@@ -5,7 +5,7 @@ import { fetchMyTickets, sendTicketMessage } from '../../services/ticketApi';
 import { formatDate } from '../../utils/dates';
 import { timeAgo } from '../../utils/timeAgo';
 import { Page } from '../../components/layout/AppShell';
-import { Alert, Button, Card, EmptyState, Icon, Loader, StatusBadge, useToast } from '../../components/ui';
+import { Alert, Button, Card, EmptyState, Icon, InlineFeedback, Loader, StatusBadge, useInlineFeedback } from '../../components/ui';
 
 // Web port of MyHRTicketDetailScreen: ticket summary and the discussion thread
 // with HR. Closed (resolved / rejected) tickets are read-only.
@@ -14,7 +14,7 @@ const BACK = '/employee/requests?tab=tickets';
 const MyTicketDetailPage = () => {
   const { ticketId } = useParams();
   const { currentUser } = useAuth();
-  const toast = useToast();
+  const { feedback, showFeedback } = useInlineFeedback();
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -72,7 +72,7 @@ const MyTicketDetailPage = () => {
       setReply('');
       await reload();
     } catch (err) {
-      toast.error('Could not send reply', err.message);
+      showFeedback('danger', 'Could not send reply', err.message);
     } finally {
       setSending(false);
     }
@@ -80,6 +80,7 @@ const MyTicketDetailPage = () => {
 
   return (
     <Page eyebrow="HR Support" title={`Ticket #${ticket.id}`} back={BACK}>
+      <InlineFeedback feedback={feedback} />
       <div className="grid-2 align-start">
         <Card>
           <div className="log-top">
