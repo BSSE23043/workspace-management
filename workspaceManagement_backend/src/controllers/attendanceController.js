@@ -305,6 +305,26 @@ const listCompanyAttendance = async (req, res) => {
   res.json({ data: result.records, trackingStart: result.trackingStart });
 };
 
+const markAttendanceAsNonAttendance = async (req, res) => {
+  const hr = await loadHrContext(req.body?.hrEmail);
+  const userEmail = normalizeEmail(req.body?.userEmail);
+  const date = req.body?.date;
+
+  if (!userEmail) throw new HttpError(400, 'userEmail is required');
+  if (!isValidDateOnly(date)) throw new HttpError(400, 'A valid attendance date is required');
+
+  const updated = await attendanceService.markAttendanceAsNonAttendance({
+    companyId: hr.company_id,
+    userEmail,
+    date,
+  });
+  if (!updated) {
+    throw new HttpError(409, 'No active attendance punches were found for this employee and date.');
+  }
+
+  res.json({ data: { userEmail, date, status: 'ABSENT' } });
+};
+
 const getAttendancePhoto = async (req, res) => {
   const hr = await loadHrContext(req.query.hrEmail);
   const photo = await attendanceService.getAttendancePhoto(req.params.attendanceId);
@@ -325,5 +345,6 @@ module.exports = {
   checkInWithSelfie,
   checkOutWithSelfie,
   listCompanyAttendance,
+  markAttendanceAsNonAttendance,
   getAttendancePhoto,
 };

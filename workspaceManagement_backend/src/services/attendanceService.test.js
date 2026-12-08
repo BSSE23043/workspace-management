@@ -6,10 +6,12 @@ const attendanceService = require('./attendanceService');
 
 const originalExecute = pool.execute;
 const originalQuery = pool.query;
+const originalGetConnection = pool.getConnection;
 
 afterEach(() => {
   pool.execute = originalExecute;
   pool.query = originalQuery;
+  pool.getConnection = originalGetConnection;
 });
 
 test('HR attendance includes check-in selfie records as photo records', async () => {
@@ -38,6 +40,63 @@ test('HR attendance includes check-in selfie records as photo records', async ()
   );
 
   assert.equal(result.records[0].checkInPhotoId, 'attendance-id');
+});
+
+test('HR can delete all punches for a company employee and date transactionally', async () => {
+  const calls = [];
+  let committed = false;
+  pool.getConnection = async () => ({
+    beginTransaction: async () => calls.push('begin'),
+    execute: async (sql, params) => {
+      calls.push({ sql, params });
+      if (sql.includes('FOR UPDATE')) {
+        return [[{ id: 'check-in-id' }, { id: 'check-out-id' }]];
+      }
+      return [{ affectedRows: 2 }];
+    },
+    commit: async () => {
+      committed = true;
+    },
+    rollback: async () => {},
+    release: () => {},
+  });
+
+  const updated = await attendanceService.markAttendanceAsNonAttendance({
+    companyId: 'CO-1',
+    userEmail: 'employee@example.com',
+    date: '2026-12-06',
+    hrEmail: 'hr@example.com',
+  });
+
+  assert.equal(updated, true);
+  assert.equal(committed, true);
+  assert.match(calls[1].sql, /u\.company_id = \?/);
+  assert.match(calls[1].sql, /FOR UPDATE/);
+  assert.deepEqual(calls[2].params, ['check-in-id', 'check-out-id']);
+  assert.match(calls[2].sql, /DELETE FROM attendance_logs/);
+});
+
+test('HR cannot delete attendance when no punches exist for the date', async () => {
+  let rolledBack = false;
+  pool.getConnection = async () => ({
+    beginTransaction: async () => {},
+    execute: async () => [[]],
+    commit: async () => {},
+    rollback: async () => {
+      rolledBack = true;
+    },
+    release: () => {},
+  });
+
+  const updated = await attendanceService.markAttendanceAsNonAttendance({
+    companyId: 'CO-1',
+    userEmail: 'employee@example.com',
+    date: '2026-12-06',
+    hrEmail: 'hr@example.com',
+  });
+
+  assert.equal(updated, false);
+  assert.equal(rolledBack, true);
 });
 
 test('HR photo retrieval serves the selfie upload path when no photo_path exists', async () => {

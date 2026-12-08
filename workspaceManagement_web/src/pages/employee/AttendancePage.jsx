@@ -26,8 +26,8 @@ import {
 
 // Web port of AttendanceActionScreen. The company geofence, shift window and
 // punches come from MySQL; the backend re-checks the distance on every punch.
-// Location source: the browser's real GPS, or the mobile app's demo
-// "simulate inside / outside" positions placed relative to the office.
+// Employees use device GPS only. Manager attendance keeps the web-only testing
+// location controls used by the shared attendance page.
 const METERS_PER_DEG_LAT = 111320;
 const MAX_ATTENDANCE_PHOTO_BYTES = 5 * 1024 * 1024;
 const MAX_ATTENDANCE_PHOTO_DIMENSION = 1200;
@@ -101,16 +101,18 @@ const AttendancePage = () => {
   const { currentUser } = useAuth();
   const { feedback, showFeedback } = useInlineFeedback();
   const email = currentUser?.email;
+  const isEmployee = currentUser?.role === 'EMPLOYEE';
   const cameraVideoRef = useRef(null);
   const cameraStreamRef = useRef(null);
   const cameraRequestIdRef = useRef(0);
   const cameraReturnStepRef = useRef('none');
+  const locationRequestedForRef = useRef(null);
 
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [statusError, setStatusError] = useState('');
   const [punching, setPunching] = useState(false);
-  const [mode, setMode] = useState('INSIDE'); // INSIDE | OUTSIDE | DEVICE | MANUAL
+  const [mode, setMode] = useState(isEmployee ? 'DEVICE' : 'INSIDE'); // INSIDE | OUTSIDE | DEVICE | MANUAL
   const [devicePos, setDevicePos] = useState(null);
   const [manualPos, setManualPos] = useState(null);
   const [manualLat, setManualLat] = useState('');
@@ -186,7 +188,13 @@ const AttendancePage = () => {
     INSIDE: hasGeofence ? offsetNorth(officeLat, officeLng, Math.min(15, radius / 4)) : null,
     OUTSIDE: hasGeofence ? offsetNorth(officeLat, officeLng, radius + 400) : null,
   };
-  const userPos = mode === 'DEVICE' ? devicePos : mode === 'MANUAL' ? manualPos : simulated[mode];
+  const userPos = isEmployee
+    ? devicePos
+    : mode === 'DEVICE'
+      ? devicePos
+      : mode === 'MANUAL'
+        ? manualPos
+        : simulated[mode];
   const distance = hasGeofence && userPos ? calculateHaversineDistance(userPos.lat, userPos.lng, officeLat, officeLng) : null;
   const isInside = distance != null && distance <= radius;
   const distanceFor = (pos) => (pos ? calculateHaversineDistance(pos.lat, pos.lng, officeLat, officeLng) : '—');
@@ -218,9 +226,21 @@ const AttendancePage = () => {
     );
   };
 
+  useEffect(() => {
+    if (
+      email &&
+      isEmployee &&
+      hasGeofence &&
+      locationRequestedForRef.current !== email
+    ) {
+      locationRequestedForRef.current = email;
+      locateDevice();
+    }
+  }, [email, hasGeofence, isEmployee]);
+
   const handlePunch = async () => {
     if (!userPos) {
-      showFeedback('danger', 'No Location', 'Pick a location source first.');
+      showFeedback('danger', 'No Location', 'Get your current device location before marking attendance.');
       return;
     }
     if (!isInside) {
@@ -471,65 +491,90 @@ const AttendancePage = () => {
             </div>
           )}
 
-          <Card title="Location Source" subtitle="Simulate a test position, use this device's GPS, or enter coordinates manually">
-            <ChipGroup>
-              <Chip
-                label={`Inside ${radius}m (${distanceFor(simulated.INSIDE)}m)`}
-                selected={mode === 'INSIDE'}
-                onClick={() => setMode('INSIDE')}
-                disabled={!hasGeofence}
-              />
-              <Chip
-                label={`Outside ${radius}m (${distanceFor(simulated.OUTSIDE)}m - Blocked)`}
-                selected={mode === 'OUTSIDE'}
-                onClick={() => setMode('OUTSIDE')}
-                disabled={!hasGeofence}
-              />
-              <Chip
-                label={locating ? 'Locating…' : devicePos ? `My Device GPS (±${devicePos.accuracy}m)` : 'Use My Device GPS'}
-                icon="location"
-                selected={mode === 'DEVICE'}
-                onClick={locateDevice}
-                disabled={!hasGeofence || locating}
-              />
-            </ChipGroup>
-            <Button
-              variant="outline"
-              icon="location"
-              fullWidth
-              className="mt-8"
-              onClick={() => setShowManualLocation((visible) => !visible)}
-            >
-              {showManualLocation ? 'Hide Manual Location' : 'Set Manual Location'}
-            </Button>
-            {showManualLocation && (
-              <div className="mt-12">
-                <div className="grid-2">
-                  <Input
-                    label="Latitude"
-                    type="number"
-                    step="any"
-                    min="-90"
-                    max="90"
-                    value={manualLat}
-                    onChange={(event) => setManualLat(event.target.value)}
-                    placeholder="e.g. 31.5204"
-                  />
-                  <Input
-                    label="Longitude"
-                    type="number"
-                    step="any"
-                    min="-180"
-                    max="180"
-                    value={manualLng}
-                    onChange={(event) => setManualLng(event.target.value)}
-                    placeholder="e.g. 74.3587"
-                  />
-                </div>
-                <Button variant="primary" icon="checkmark-circle" fullWidth onClick={applyManualLocation}>
-                  Apply Location
+          <Card
+            title={isEmployee ? 'Device Location' : 'Location Source'}
+            subtitle={
+              isEmployee
+                ? 'Attendance uses your current device GPS location.'
+                : "Use device GPS, simulate a position, or enter coordinates manually."
+            }
+          >
+            {isEmployee ? (
+              <>
+                <Button
+                  variant="outline"
+                  icon="location"
+                  fullWidth
+                  loading={locating}
+                  disabled={!hasGeofence || locating}
+                  onClick={locateDevice}
+                >
+                  {devicePos ? `Refresh Device GPS (±${devicePos.accuracy}m)` : 'Get My Device Location'}
                 </Button>
-              </div>
+                {devicePos && <p className="field-help mt-8">Using the location reported by this device.</p>}
+              </>
+            ) : (
+              <>
+                <ChipGroup>
+                  <Chip
+                    label={`Inside ${radius}m (${distanceFor(simulated.INSIDE)}m)`}
+                    selected={mode === 'INSIDE'}
+                    onClick={() => setMode('INSIDE')}
+                    disabled={!hasGeofence}
+                  />
+                  <Chip
+                    label={`Outside ${radius}m (${distanceFor(simulated.OUTSIDE)}m - Blocked)`}
+                    selected={mode === 'OUTSIDE'}
+                    onClick={() => setMode('OUTSIDE')}
+                    disabled={!hasGeofence}
+                  />
+                  <Chip
+                    label={locating ? 'Locating…' : devicePos ? `My Device GPS (±${devicePos.accuracy}m)` : 'Use My Device GPS'}
+                    icon="location"
+                    selected={mode === 'DEVICE'}
+                    onClick={locateDevice}
+                    disabled={!hasGeofence || locating}
+                  />
+                </ChipGroup>
+                <Button
+                  variant="outline"
+                  icon="location"
+                  fullWidth
+                  className="mt-8"
+                  onClick={() => setShowManualLocation((visible) => !visible)}
+                >
+                  {showManualLocation ? 'Hide Manual Location' : 'Set Manual Location'}
+                </Button>
+                {showManualLocation && (
+                  <div className="mt-12">
+                    <div className="grid-2">
+                      <Input
+                        label="Latitude"
+                        type="number"
+                        step="any"
+                        min="-90"
+                        max="90"
+                        value={manualLat}
+                        onChange={(event) => setManualLat(event.target.value)}
+                        placeholder="e.g. 31.5204"
+                      />
+                      <Input
+                        label="Longitude"
+                        type="number"
+                        step="any"
+                        min="-180"
+                        max="180"
+                        value={manualLng}
+                        onChange={(event) => setManualLng(event.target.value)}
+                        placeholder="e.g. 74.3587"
+                      />
+                    </div>
+                    <Button variant="primary" icon="checkmark-circle" fullWidth onClick={applyManualLocation}>
+                      Apply Location
+                    </Button>
+                  </div>
+                )}
+              </>
             )}
           </Card>
 
@@ -553,7 +598,7 @@ const AttendancePage = () => {
                 <div>
                   <dt>GPS Accuracy</dt>
                   <dd>
-                    {mode === 'DEVICE'
+                    {isEmployee || mode === 'DEVICE'
                       ? `±${devicePos?.accuracy}m`
                       : mode === 'MANUAL'
                         ? '±5m (manual)'
@@ -567,7 +612,7 @@ const AttendancePage = () => {
                 <div>
                   <dt>Source</dt>
                   <dd>
-                    {mode === 'DEVICE'
+                    {isEmployee || mode === 'DEVICE'
                       ? 'Device GPS'
                       : mode === 'MANUAL'
                         ? 'Manual Override'
