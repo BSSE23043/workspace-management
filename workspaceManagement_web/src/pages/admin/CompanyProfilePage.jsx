@@ -32,6 +32,16 @@ const CompanyProfilePage = () => {
   const [workingDaysPerMonth, setWorkingDaysPerMonth] = useState('22');
   const [absenceDeduction, setAbsenceDeduction] = useState('5000');
   const [pickedAddress, setPickedAddress] = useState('');
+  // Shift + punch windows (MySQL `schedule`), all 24-hour HH:mm.
+  const [schedule, setSchedule] = useState({
+    shiftStartTime: '09:00',
+    shiftEndTime: '17:00',
+    checkInWindowStart: '09:00',
+    checkInWindowEnd: '10:00',
+    checkOutWindowStart: '17:00',
+    checkOutWindowEnd: '18:00',
+  });
+  const setScheduleTime = (key) => (e) => setSchedule((s) => ({ ...s, [key]: e.target.value }));
 
   const campusCoordinate = useMemo(() => {
     const c = { latitude: parseFloat(latitude), longitude: parseFloat(longitude) };
@@ -57,6 +67,14 @@ const CompanyProfilePage = () => {
         setRadius(String(c.geofenceRadiusMeters || 200));
         setWorkingDaysPerMonth(String(c.standardWorkingDaysPerMonth || 22));
         setAbsenceDeduction(String(c.defaultAbsenceDeduction || 5000));
+        setSchedule((s) => ({
+          shiftStartTime: c.shiftStartTime || s.shiftStartTime,
+          shiftEndTime: c.shiftEndTime || s.shiftEndTime,
+          checkInWindowStart: c.checkInWindowStart || s.checkInWindowStart,
+          checkInWindowEnd: c.checkInWindowEnd || s.checkInWindowEnd,
+          checkOutWindowStart: c.checkOutWindowStart || s.checkOutWindowStart,
+          checkOutWindowEnd: c.checkOutWindowEnd || s.checkOutWindowEnd,
+        }));
       })
       .catch((err) => setLoadError(err.message))
       .finally(() => setLoading(false));
@@ -97,6 +115,7 @@ const CompanyProfilePage = () => {
         geofenceRadiusMeters: radiusMeters,
         standardWorkingDaysPerMonth: parseInt(workingDaysPerMonth, 10) || 22,
         defaultAbsenceDeduction: parseInt(absenceDeduction, 10) || 5000,
+        ...schedule,
       });
       showFeedback('success', 'Configuration Saved', 'Company profile and main campus geofence policy updated.');
     } catch (err) {
@@ -140,6 +159,17 @@ const CompanyProfilePage = () => {
                   <Chip key={d.key} label={d.label} variant="day" selected={workingDays.includes(d.key)} onClick={() => toggleDay(d.key)} />
                 ))}
               </ChipGroup>
+            </Card>
+
+            <Card title="Shift & Attendance Windows" subtitle="Office hours and when employees may check in / check out (24-hour)">
+              <div className="grid-2">
+                <Input label="Shift Start" type="time" value={schedule.shiftStartTime} onChange={setScheduleTime('shiftStartTime')} />
+                <Input label="Shift End" type="time" value={schedule.shiftEndTime} onChange={setScheduleTime('shiftEndTime')} />
+                <Input label="Check-in Opens" type="time" value={schedule.checkInWindowStart} onChange={setScheduleTime('checkInWindowStart')} />
+                <Input label="Check-in Closes" type="time" value={schedule.checkInWindowEnd} onChange={setScheduleTime('checkInWindowEnd')} />
+                <Input label="Check-out Opens" type="time" value={schedule.checkOutWindowStart} onChange={setScheduleTime('checkOutWindowStart')} />
+                <Input label="Check-out Closes" type="time" value={schedule.checkOutWindowEnd} onChange={setScheduleTime('checkOutWindowEnd')} />
+              </div>
             </Card>
 
             <Card title="Default Salary & Deduction Policy" subtitle="Standard payroll values used across HR calculators">
