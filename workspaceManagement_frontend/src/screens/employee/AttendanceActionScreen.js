@@ -988,49 +988,53 @@ export const AttendanceActionScreen = ({ navigation }) => {
           }}
         />
 
-        {/* Manual Location Override (dev/testing only) */}
-        <AppButton
-          title={showManualOverride ? 'Hide Manual Location' : 'Set Manual Location'}
-          variant="outline"
-          size="md"
-          icon="location"
-          fullWidth
-          style={{ marginBottom: 10 }}
-          onPress={() => setShowManualOverride(!showManualOverride)}
-        />
-        {showManualOverride && (
-          <View style={styles.manualOverrideCard}>
-            <Text style={styles.manualOverrideTitle}>Manual Location Override</Text>
-            <View style={styles.manualOverrideRow}>
-              <Text style={styles.manualOverrideLabel}>Latitude:</Text>
-              <AppInput
-                value={manualLat}
-                onChangeText={setManualLat}
-                keyboardType="numeric"
-                placeholder="31.5204"
-                style={{ flex: 1 }}
-              />
-            </View>
-            <View style={styles.manualOverrideRow}>
-              <Text style={styles.manualOverrideLabel}>Longitude:</Text>
-              <AppInput
-                value={manualLng}
-                onChangeText={setManualLng}
-                keyboardType="numeric"
-                placeholder="74.3587"
-                style={{ flex: 1 }}
-              />
-            </View>
+        {currentUser?.role === 'MANAGER' && (
+          <>
+            {/* Manual location remains available on the Manager attendance screen. */}
             <AppButton
-              title="Apply Location"
-              variant="primary"
+              title={showManualOverride ? 'Hide Manual Location' : 'Set Manual Location'}
+              variant="outline"
               size="md"
-              icon="checkmark-circle"
-              onPress={setManualLocation}
+              icon="location"
               fullWidth
-              style={{ marginTop: 10 }}
+              style={{ marginBottom: 10 }}
+              onPress={() => setShowManualOverride(!showManualOverride)}
             />
-          </View>
+            {showManualOverride && (
+              <View style={styles.manualOverrideCard}>
+                <Text style={styles.manualOverrideTitle}>Manual Location Override</Text>
+                <View style={styles.manualOverrideRow}>
+                  <Text style={styles.manualOverrideLabel}>Latitude:</Text>
+                  <AppInput
+                    value={manualLat}
+                    onChangeText={setManualLat}
+                    keyboardType="numeric"
+                    placeholder="31.5204"
+                    style={{ flex: 1 }}
+                  />
+                </View>
+                <View style={styles.manualOverrideRow}>
+                  <Text style={styles.manualOverrideLabel}>Longitude:</Text>
+                  <AppInput
+                    value={manualLng}
+                    onChangeText={setManualLng}
+                    keyboardType="numeric"
+                    placeholder="74.3587"
+                    style={{ flex: 1 }}
+                  />
+                </View>
+                <AppButton
+                  title="Apply Location"
+                  variant="primary"
+                  size="md"
+                  icon="checkmark-circle"
+                  onPress={setManualLocation}
+                  fullWidth
+                  style={{ marginTop: 10 }}
+                />
+              </View>
+            )}
+          </>
         )}
 
         {/* Selfie Prompt Overlay — shown when inside geofence, awaiting selfie decision */}
