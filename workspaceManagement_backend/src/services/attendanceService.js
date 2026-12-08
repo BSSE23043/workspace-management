@@ -107,6 +107,51 @@ const getPunchesForDate = async (userEmail, date) => {
   return rows;
 };
 
+const markAttendanceAsNonAttendance = async ({
+  companyId,
+  userEmail,
+  date,
+}) => {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [rows] = await connection.execute(
+      `SELECT al.id
+         FROM attendance_logs al
+         JOIN users u ON u.email = al.user_email
+        WHERE u.company_id = ?
+          AND al.user_email = ?
+          AND DATE(al.attendance_date) = ?
+        FOR UPDATE`,
+      [companyId, userEmail, date]
+    );
+
+    if (rows.length === 0) {
+      await connection.rollback();
+      return false;
+    }
+
+    const ids = rows.map((row) => row.id);
+    const placeholders = ids.map(() => '?').join(', ');
+    const [result] = await connection.execute(
+      `DELETE FROM attendance_logs WHERE id IN (${placeholders})`,
+      ids
+    );
+
+    if (result.affectedRows !== ids.length) {
+      throw new Error('Attendance changed while it was being updated; retry the action.');
+    }
+
+    await connection.commit();
+    return true;
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+};
+
 const createPunch = async ({ userEmail, isCheckIn, distanceMeters, photoBase64 }) => {
   const id = crypto.randomUUID();
   const photo = isCheckIn ? await saveAttendancePhoto(photoBase64) : null;
@@ -293,6 +338,7 @@ module.exports = {
   getCompanySchedule,
   getDbNow,
   getPunchesForDate,
+  markAttendanceAsNonAttendance,
   createPunch,
   createPunchWithSelfie,
   listAttendanceByUser,

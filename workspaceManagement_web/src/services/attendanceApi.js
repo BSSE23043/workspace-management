@@ -16,6 +16,14 @@ export const fetchCompanyAttendanceRange = async (hrEmail, startDate, endDate) =
   return mapCompanyAttendance(await request(`/attendance/company?${query}`));
 };
 
+export const markAttendanceAsNonAttendance = async ({ hrEmail, userEmail, date }) => {
+  const payload = await request('/attendance/company/non-attendance', {
+    method: 'POST',
+    body: { hrEmail, userEmail, date },
+  });
+  return payload?.data || null;
+};
+
 export const getAttendancePhotoUri = (attendanceId, hrEmail) =>
   `${API_BASE_URL}/attendance/photos/${enc(attendanceId)}?hrEmail=${enc(hrEmail)}`;
 

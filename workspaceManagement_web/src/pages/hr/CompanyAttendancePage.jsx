@@ -1,17 +1,36 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import useCompanyUsers from '../../hooks/useCompanyUsers';
-import { fetchCompanyAttendance, getAttendancePhotoUri } from '../../services/attendanceApi';
+import {
+  fetchCompanyAttendance,
+  getAttendancePhotoUri,
+  markAttendanceAsNonAttendance,
+} from '../../services/attendanceApi';
 import { fetchHrLeaves } from '../../services/leaveApi';
 import { PUNCH_DUTY_ROLES, isOnApprovedLeave, isWeekday } from '../../utils/attendanceStats';
 import { formatDate, todayStr } from '../../utils/dates';
 import DateStepper from '../../components/common/DateStepper';
 import { Page } from '../../components/layout/AppShell';
-import { Alert, Chip, ChipGroup, EmptyState, Icon, IconButton, Loader, Modal, StatusBadge } from '../../components/ui';
+import {
+  Alert,
+  Button,
+  Chip,
+  ChipGroup,
+  ConfirmDialog,
+  EmptyState,
+  Icon,
+  IconButton,
+  Loader,
+  Modal,
+  StatusBadge,
+  useInlineFeedback,
+  InlineFeedback,
+} from '../../components/ui';
 
 // Web port of CompanyAttendanceScreen: company attendance and approved leave
 // are read from the backend; missing punches are synthesized for elapsed workdays.
 const CompanyAttendancePage = () => {
+  const { feedback: actionFeedback, showFeedback, clearFeedback } = useInlineFeedback();
   const { currentUser } = useAuth();
   const { users, loading, error } = useCompanyUsers();
   const today = todayStr();
@@ -25,6 +44,8 @@ const CompanyAttendancePage = () => {
   const [loadingAttendance, setLoadingAttendance] = useState(true);
   const [attendanceError, setAttendanceError] = useState('');
   const [selectedPhotoId, setSelectedPhotoId] = useState(null);
+  const [attendanceToVoid, setAttendanceToVoid] = useState(null);
+  const [busyAttendanceId, setBusyAttendanceId] = useState(null);
 
   const refresh = useCallback(async () => {
     if (!currentUser?.email) {
@@ -49,6 +70,31 @@ const CompanyAttendancePage = () => {
       setLoadingAttendance(false);
     }
   }, [currentUser?.email, selectedDate, today]);
+
+  const confirmNonAttendance = async () => {
+    if (!attendanceToVoid || !currentUser?.email) return;
+
+    setBusyAttendanceId(attendanceToVoid.id);
+    clearFeedback();
+    try {
+      await markAttendanceAsNonAttendance({
+        hrEmail: currentUser.email,
+        userEmail: attendanceToVoid.userId,
+        date: attendanceToVoid.date,
+      });
+      setAttendanceToVoid(null);
+      showFeedback(
+        'success',
+        'Attendance Updated',
+        `${attendanceToVoid.userName}'s attendance punches were removed. The employee now appears as absent or on approved leave.`
+      );
+      await refresh();
+    } catch (err) {
+      showFeedback('danger', 'Attendance Update Failed', err.message || 'Could not update this attendance record.');
+    } finally {
+      setBusyAttendanceId(null);
+    }
+  };
 
   useEffect(() => {
     refresh();
@@ -139,6 +185,7 @@ const CompanyAttendancePage = () => {
 
       {Boolean(error) && <Alert tone="danger" title="Could not load the company roster">{error}</Alert>}
       {Boolean(attendanceError) && <Alert tone="danger" title="Could not load company attendance">{attendanceError}</Alert>}
+      <InlineFeedback feedback={actionFeedback} />
 
       {loading || loadingAttendance ? (
         <Loader label="Loading attendance…" />
@@ -183,6 +230,18 @@ const CompanyAttendancePage = () => {
                       View Check-in Photo
                     </button>
                   )}
+                  {item.status === 'PRESENT' && !item.synthesized && (
+                    <Button
+                      className="mt-8"
+                      size="sm"
+                      variant="danger"
+                      loading={busyAttendanceId === item.id}
+                      disabled={busyAttendanceId !== null}
+                      onClick={() => setAttendanceToVoid(item)}
+                    >
+                      Mark as Non-attendance
+                    </Button>
+                  )}
                   {Boolean(item.absenceReason) && <p className="note-box tone-danger">Reason: {item.absenceReason}</p>}
                 </li>
               ))}
@@ -203,6 +262,20 @@ const CompanyAttendancePage = () => {
           />
         )}
       </Modal>
+      <ConfirmDialog
+        open={Boolean(attendanceToVoid)}
+        title="Mark as Non-attendance?"
+        message={
+          attendanceToVoid
+            ? `Permanently remove ${attendanceToVoid.userName}'s attendance punches for ${formatDate(attendanceToVoid.date)}? The employee will then appear as absent unless approved leave applies.`
+            : ''
+        }
+        confirmLabel="Mark as Non-attendance"
+        tone="danger"
+        loading={busyAttendanceId !== null}
+        onCancel={() => setAttendanceToVoid(null)}
+        onConfirm={confirmNonAttendance}
+      />
     </Page>
   );
 };

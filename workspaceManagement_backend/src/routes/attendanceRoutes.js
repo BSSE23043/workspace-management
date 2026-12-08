@@ -22,6 +22,10 @@ const upload = multer({ storage });
 
 const router = express.Router();
 router.get('/company', asyncHandler(attendanceController.listCompanyAttendance));
+router.post(
+  '/company/non-attendance',
+  asyncHandler(attendanceController.markAttendanceAsNonAttendance)
+);
 router.get('/photos/:attendanceId', asyncHandler(attendanceController.getAttendancePhoto));
 router.get('/status', asyncHandler(attendanceController.getStatus));
 router.post('/check-in', asyncHandler(attendanceController.checkIn));
